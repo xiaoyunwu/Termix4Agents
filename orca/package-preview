@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Native x86-64 Linux preview for a workstation with Google Chrome's SUID
+# helper. Build separately so Electron native modules don't replace Node's.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+helper=/opt/google/chrome/chrome-sandbox
+[[ $(uname -sm) == "Linux x86_64" && -u $helper && -x $helper && $(stat -c %u "$helper") == 0 ]] || {
+  echo "This preview needs Linux x86-64 and the system Chrome sandbox helper." >&2
+  exit 1
+}
+root=$PWD
+mkdir -p "$root/release" "$HOME/.cache"
+stage=$(mktemp -d "$HOME/.cache/orca-build.XXXXXXXX")
+trap 'rm -r -- "$stage"' EXIT
+{ git ls-files -z --cached; git ls-files -z --others --exclude-standard -- orca electron src; } |
+  tar --null -T - -cf - | tar -C "$stage" -xf -
+cd "$stage"
+npm ci --no-audit --no-fund
+./orca/prepare-tailscale
+node scripts/build-plugin-runtime.cjs --platform linux --arch x64
+./orca/run build
+npm run electron:rebuild
+
+# Adjust the disposable staging copy only. A preview should never claim
+# termix:// links or update itself from the upstream release channel.
+sed -i '/^  registerLinkScheme();/d; /^  startAppUpdater();/d' electron/main.cjs
+# electron-builder normally falls back to disabling Chromium sandboxing
+# when unprivileged user namespaces are unavailable. Fail closed instead.
+node <<'JS'
+const fs = require("node:fs");
+const config = require("./electron-builder.json");
+config.extraResources.push({from: ".orca-tailscale", to: "orca-tailscale"});
+fs.writeFileSync("electron-builder.json", JSON.stringify(config));
+const file = "node_modules/app-builder-lib/out/targets/appimage/appImageUtil.js";
+const src = fs.readFileSync(file, "utf8");
+const start = src.indexOf("HAVE_NO_SANDBOX=0");
+const end = src.indexOf("atexit()", start);
+const anchor = "        const runtimeData = await fs.readFile(runtime);";
+if (start < 0 || end < 0 || !src.includes(anchor)) throw Error("Review updated AppRun generator");
+// GTK draws the native window before Chromium's first frame on Linux.
+const launcher = src.slice(0,start) + "export GTK_THEME=TermixPreview\nNO_SANDBOX=()\n\n" + src.slice(end);
+fs.writeFileSync(file,launcher.replaceAll(anchor, `        await fs.copy(path.resolve("orca/themes/TermixPreview"),path.join(stageDir,"usr/share/themes/TermixPreview"));
+        const sandbox = path.join(stageDir,"chrome-sandbox");
+        await fs.remove(sandbox);
+        await fs.symlink("/opt/google/chrome/chrome-sandbox",sandbox);
+` + anchor));
+JS
+TERMIX_REQUIRE_PLUGIN_RUNTIME=1 node_modules/.bin/electron-builder --linux AppImage --x64 --publish never \
+  -c.npmRebuild=false -c.productName="Termix4Agents" -c.appId=local.orca.preview \
+  -c.linux.executableName=orca-preview -c.linux.desktop.entry.Name="Termix4Agents" \
+  -c.appImage.artifactName=Termix-Preview-x86_64.AppImage
+install -m 755 release/Termix-Preview-x86_64.AppImage "$root/release/"
+install -m 755 orca/recover "$root/release/termix-recover"

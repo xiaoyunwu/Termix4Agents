@@ -72,6 +72,22 @@ afterEach(async () => {
 });
 
 describe("ctx.process.run", () => {
+  it("captures short-lived command output before listeners can attach", async () => {
+    const { process: proc } = create();
+    const child = await proc.run(
+      process.execPath,
+      [
+        "-e",
+        "process.stdout.write('sessions');process.stderr.write('no server');process.exitCode=1",
+      ],
+      { captureOutput: true },
+    );
+    await expect(child.exited).resolves.toMatchObject({
+      code: 1,
+      output: { stdout: "sessions", stderr: "no server", truncated: false },
+    });
+  });
+
   it("runs a program and streams its output", async () => {
     const { process: proc } = create();
     const child = await proc.run(globalThis.process.execPath, [

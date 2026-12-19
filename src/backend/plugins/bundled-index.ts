@@ -35,6 +35,7 @@ interface BundledIndex {
         enabledByEnv?: string[];
       };
       defaultLook?: boolean;
+      requiredDesktop?: boolean;
     }
   >;
 }
@@ -88,6 +89,11 @@ export function resetBundledIndexCache(): void {
   cached = undefined;
 }
 
+/** The standalone workspace ships a fixed plugin set, including on upgrades. */
+export function isWorkspacePreview(): boolean {
+  return isDesktop() && readBundledIndex()?.profile === "orca";
+}
+
 function isDesktop(): boolean {
   return process.env.ELECTRON_EMBEDDED === "true";
 }
@@ -135,7 +141,18 @@ export function shippedCatalog(): Map<string, BundledCatalogEntry> {
   return out;
 }
 
-/** Whether a shipped plugin should be on when an install first sees it. */
+/** A desktop distribution may require its shell even on a previously configured profile. */
+export function requiredDesktopPlugin(
+  pluginId: string,
+  source: "bundled" | "user",
+): boolean {
+  return (
+    source === "bundled" &&
+    isDesktop() &&
+    readBundledIndex()?.plugins[pluginId]?.requiredDesktop === true
+  );
+}
+
 export function startsEnabled(pluginId: string): boolean {
   // The default look is what the app is drawn with.
   if (isDefaultLookPlugin(pluginId)) return true;
@@ -155,5 +172,7 @@ export function initialPluginState(
   _freshInstall: boolean,
 ): "enabled" | "disabled" {
   if (source !== "bundled") return "disabled";
-  return startsEnabled(pluginId) ? "enabled" : "disabled";
+  return requiredDesktopPlugin(pluginId, source) || startsEnabled(pluginId)
+    ? "enabled"
+    : "disabled";
 }

@@ -5,7 +5,9 @@ import path from "node:path";
 import {
   defaultLookPluginIds,
   initialPluginState,
+  requiredDesktopPlugin,
   isDefaultLookPlugin,
+  isWorkspacePreview,
   onboardingDefaults,
   resetBundledIndexCache,
   shippedCatalog,
@@ -36,6 +38,28 @@ afterEach(() => {
   delete process.env.TEST_SSO_CLIENT;
   fs.rmSync(dir, { recursive: true, force: true });
   resetBundledIndexCache();
+});
+
+it("requires only bundled desktop shell components on existing profiles", () => {
+  writeIndex({
+    shell: { requiredDesktop: true },
+    optional: { onboarding: { recommended: true } },
+  });
+  expect(requiredDesktopPlugin("shell", "bundled")).toBe(false);
+  process.env.ELECTRON_EMBEDDED = "true";
+  expect(requiredDesktopPlugin("shell", "bundled")).toBe(true);
+  expect(initialPluginState("shell", "bundled", true)).toBe("enabled");
+  expect(requiredDesktopPlugin("shell", "user")).toBe(false);
+  expect(requiredDesktopPlugin("optional", "bundled")).toBe(false);
+});
+
+it("limits the fixed workspace profile to the embedded preview", () => {
+  writeIndex({}, { profile: "orca" });
+  expect(isWorkspacePreview()).toBe(false);
+  process.env.ELECTRON_EMBEDDED = "true";
+  expect(isWorkspacePreview()).toBe(true);
+  writeIndex({}, { profile: "standard" });
+  expect(isWorkspacePreview()).toBe(false);
 });
 
 describe("onboardingDefaults", () => {

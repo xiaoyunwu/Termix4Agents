@@ -24,6 +24,7 @@ import { setPluginStartupWaiter } from "../hosts/connect/plugin-startup.js";
 import { setHostProtocolSource } from "../hosts/protocol-auth/registry.js";
 import { setSecretResolverOwnerSource } from "../hosts/connect/secret-resolver-registry.js";
 import { recordConflict } from "./conflicts.js";
+import { isWorkspacePreview } from "./bundled-index.js";
 import { startablePluginIds } from "./boot-state.js";
 import {
   mayRunInSafeMode,
@@ -179,7 +180,8 @@ async function seedPlugins(
     await import("../database/repositories/factory.js");
   const repository = createCurrentPluginRepository();
   const fresh = freshInstall && (await repository.listAll()).length === 0;
-  const { initialPluginState } = await import("./bundled-index.js");
+  const { initialPluginState, requiredDesktopPlugin } =
+    await import("./bundled-index.js");
 
   for (const plugin of loaded) {
     const manifestJson = JSON.stringify(plugin.manifest);
@@ -190,6 +192,10 @@ async function seedPlugins(
       // without a version bump used to leave the stored copy stale forever,
       // and the API and the grant check both read the stored copy.
       await repository.update(plugin.id, {
+        ...(existing.state === "disabled" &&
+        requiredDesktopPlugin(plugin.id, plugin.source)
+          ? { state: "enabled" as const, lastError: null }
+          : {}),
         name: plugin.manifest.name,
         version: plugin.manifest.version,
         source: plugin.source,
@@ -286,7 +292,9 @@ export async function initializePlugins(
   }
 
   const fresh = await seedPlugins(loaded, options.freshInstall === true);
-  if (!fresh) {
+  // The preview intentionally omits standard plugins. Preserve the saved
+  // choices for normal Termix without reinstalling them from the registry.
+  if (!fresh && !isWorkspacePreview()) {
     const { installNewShippedPlugins, restoreMissingPlugins } =
       await import("./manage.js");
     for (const plugin of [

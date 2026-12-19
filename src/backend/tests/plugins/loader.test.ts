@@ -18,6 +18,7 @@ import {
   removeStaleStaging,
   unsafeArchivePath,
 } from "../../plugins/loader.js";
+import { resetBundledIndexCache } from "../../plugins/bundled-index.js";
 import { createFixturePlugin } from "./fixture-plugin.js";
 import {
   clearRevocationLists,
@@ -58,6 +59,31 @@ afterEach(() => {
 });
 
 describe("PluginLoader discovery", () => {
+  it("leaves previous user installs on disk but outside the fixed desktop preview", async () => {
+    const bundled = tempRoot("termix-bundled-");
+    const user = tempRoot("termix-data-");
+    const extra = path.join(user, "plugins");
+    fs.mkdirSync(extra);
+    createFixturePlugin({ id: "workspace", root: bundled });
+    createFixturePlugin({ id: "old-tool", root: extra });
+    setRoots(bundled, user);
+    vi.stubEnv("ELECTRON_EMBEDDED", "true");
+    fs.writeFileSync(
+      path.join(bundled, "bundled-index.json"),
+      JSON.stringify({ profile: "orca", plugins: { workspace: {} } }),
+    );
+    resetBundledIndexCache();
+    try {
+      const loaded = await new PluginLoader().loadAll();
+      expect(loaded.map((plugin) => plugin.id)).toEqual(["workspace"]);
+      expect(fs.existsSync(path.join(extra, "old-tool", "manifest.json"))).toBe(
+        true,
+      );
+    } finally {
+      resetBundledIndexCache();
+    }
+  });
+
   it("loads a valid plugin directory", async () => {
     const fixture = createFixturePlugin();
     cleanups.push(fixture.cleanup);

@@ -22,6 +22,13 @@ const backendPort = backendPortArg
   : undefined;
 
 contextBridge.exposeInMainWorld("electronAPI", {
+  previewThemeReady: () => ipcRenderer.send("preview-theme-ready"),
+  sessionLaunchDirectory: () => ipcRenderer.invoke("session-launch-directory"),
+  chooseSessionDirectory: () => ipcRenderer.invoke("session-directory"),
+  agentsProfile: () => ipcRenderer.invoke("agents-profile"),
+  agentsFonts: () => ipcRenderer.invoke("agents-fonts"),
+  tailscaleStatus: () => ipcRenderer.invoke("tailscale-status"),
+  tailscaleConnect: () => ipcRenderer.invoke("tailscale-connect"),
   backendPort,
   getAppVersion: () => ipcRenderer.invoke("get-app-version"),
   // Kept so the interface size can reset a zoom an earlier build applied.

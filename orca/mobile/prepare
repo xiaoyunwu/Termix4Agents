@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Get the companion app and keep the original Termix Mobile remote available.
+set -euo pipefail
+target=${1:?Supply a new checkout directory}
+git clone --branch orca https://github.com/xiaoyunwu/Termix4Agents4Mobile.git "$target"
+git -C "$target" remote add upstream https://github.com/Termix-SSH/Mobile.git

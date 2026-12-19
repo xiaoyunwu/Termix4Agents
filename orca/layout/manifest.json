@@ -1,0 +1,19 @@
+{
+  "id": "orca-layout",
+  "name": "Orca Layout",
+  "description": "Hosts beside tabbed terminal sessions.",
+  "author": { "name": "Orca" },
+  "category": "Terminal",
+  "license": "Apache-2.0",
+  "version": "0.1.0",
+  "engine": { "termix": ">=26.12.1", "api": "^2.9.0" },
+  "capabilities": ["ui:layout", "ui:surface"],
+  "contributes": {
+    "layouts": [
+      { "id": "orca", "label": "name", "description": "description" }
+    ],
+    "uses": ["orca.hosts", "orca.newSession"]
+  },
+  "locales": "locales",
+  "platforms": ["linux", "darwin"]
+}

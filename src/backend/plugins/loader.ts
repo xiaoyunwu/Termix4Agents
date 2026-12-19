@@ -27,6 +27,7 @@ import {
   LEGACY_COMMUNITY_ERROR,
   LEGACY_OFFICIAL_ERROR,
 } from "./isolation.js";
+import { isWorkspacePreview } from "./bundled-index.js";
 import { getPluginRunner } from "./sandbox/runner.js";
 import { getLocalVersion } from "../utils/app-version.js";
 import type { PluginManifest } from "@termix-ssh/plugin-sdk/manifest";
@@ -360,7 +361,8 @@ export class PluginLoader {
     this.plugins.clear();
     this.bundledVersions.clear();
     this.skippedPlugins = [];
-    await removeStaleStaging();
+    const preview = isWorkspacePreview();
+    if (!preview) await removeStaleStaging();
     const loaded: LoadedPlugin[] = [];
     // Every bundled folder name, loaded or not: a bundled plugin that fails
     // to load must not leave its id free for a user plugin to take.
@@ -368,8 +370,8 @@ export class PluginLoader {
 
     const roots: Array<{ root: string; source: PluginSource }> = [
       { root: getBundledPluginsDir(), source: "bundled" },
-      { root: getPluginsDir(), source: "user" },
     ];
+    if (!preview) roots.push({ root: getPluginsDir(), source: "user" });
 
     for (const { root, source } of roots) {
       if (!fs.existsSync(root)) continue;
@@ -768,6 +770,9 @@ export class PluginLoader {
       });
       plugin.sandboxed = true;
       await runner.register({
+        // These bundled plugins have no background jobs. Their UI is
+        // registered immediately and the first API request wakes the backend.
+        deferStart: plugin.source === "bundled" && isWorkspacePreview(),
         manifest: plugin.manifest,
         dir: plugin.dir,
         entryPath,

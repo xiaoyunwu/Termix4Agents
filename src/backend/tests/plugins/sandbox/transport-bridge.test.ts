@@ -564,6 +564,20 @@ describe("desktop.local", () => {
     expect(d.publish).toHaveBeenCalled();
   });
 
+  it("releases a PTY when its input stream ends after disconnect", async () => {
+    const d = desktopCtx();
+    const { child } = setup({ desktop: { local: d.local } });
+    const { stream } = (await child.call("desktop.local.pty.spawn", [
+      { cols: 80, rows: 24 },
+    ])) as { stream: StreamPort };
+    let exited = false;
+    stream.on("remote-end", () => {
+      exited = true;
+    });
+    stream.end();
+    await until(() => exited);
+  });
+
   it("runs a local shell over a stream", async () => {
     const d = desktopCtx();
     const { child } = setup({ desktop: { local: d.local } });

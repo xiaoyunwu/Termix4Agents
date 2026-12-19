@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useState } from "react";
 import type { ThemeId } from "@/types/ui-types";
 import {
   SYSTEM_THEME,
@@ -50,7 +50,7 @@ export function ThemeProvider({
   const shownTheme = effectiveThemeId(theme);
   const activeTheme = previewTheme ?? shownTheme;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = window.document.documentElement;
     const applied =
       activeTheme === SYSTEM_THEME
@@ -63,9 +63,17 @@ export function ThemeProvider({
       if (appliedClass) root.classList.remove(appliedClass);
       root.classList.add(applied);
       appliedClass = applied;
+      if (import.meta.env.VITE_ORCA === "true") {
+        const desktop = (
+          window as unknown as { electronAPI?: { previewThemeReady(): void } }
+        ).electronAPI;
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => desktop?.previewThemeReady()),
+        );
+      }
     };
     // On first paint there is nothing to keep showing while the sheet loads.
-    if (!appliedClass) {
+    if (!appliedClass && import.meta.env.VITE_ORCA !== "true") {
       swap();
       applyThemeCss(applied, getTheme(applied));
     } else {

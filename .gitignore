@@ -51,3 +51,4 @@ native/plugin-jail/target/
 /scripts/auto-fix-state.json
 /scripts/auto-fix-report-*.json
 /sbom.cdx.json
+/.orca-tailscale/

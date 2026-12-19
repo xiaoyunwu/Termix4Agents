@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export TERMIX_LAUNCH_DIRECTORY="$PWD"
+cd "$(dirname "$0")/.."
+export PATH="$PWD/node_modules/.bin:$PATH"
+export VITE_ORCA=true
+npm run build:sdk
+for plugin in orca/workspace orca/layout; do
+  (
+    cd "$plugin"
+    # Termix's dev watcher detects plugin repos by this directory. npm
+    # hoists both workspaces' dependencies into the root on a fresh checkout.
+    mkdir -p node_modules
+    tsc -p .
+    termix-plugin build
+    if [[ -f src/backend/recover.py ]]; then cp src/backend/recover.py dist/; fi
+    termix-plugin validate
+  )
+done
+case "${1:-dev}" in
+  dev) ./orca/prepare-tailscale; exec npm run dev:electron -- --plugins orca --data db/orca-desktop ;;
+  build) TERMIX_LOCAL_PLUGINS=orca exec npm run build:desktop ;;
+  test)
+    node --test orca/tests/tailscale.cjs
+    /usr/bin/python3 -I orca/tests/recovery.py
+    npm test -- desktop-local-pty frontend-isolation frame-app rail-items transport-bridge orca.test orca-clipboard orca-tabs
+    exec node --import tsx orca/tests/localhost.mts ;;
+  *) echo "Usage: $0 [dev|build|test]" >&2; exit 2 ;;
+esac

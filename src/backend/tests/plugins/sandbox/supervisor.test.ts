@@ -348,6 +348,32 @@ describe("plugin process fence", () => {
 });
 
 describe("supervisor", () => {
+  it("defers a desktop backend until first use and keeps it running afterwards", async () => {
+    const supervisor = new SandboxSupervisor(config({ idleMs: 200 }));
+    const id = "deferred-view";
+    try {
+      await supervisor.register({
+        ...spec(id, plugin(id, "export function activate() {}"), {
+          sandbox: { alwaysOn: true },
+        }),
+        deferStart: true,
+      });
+      expect(supervisor.status()[0]).toMatchObject({
+        state: "stopped",
+        alwaysOn: true,
+      });
+      expect(
+        await Promise.all([supervisor.wake(id), supervisor.wake(id)]),
+      ).toEqual([true, true]);
+      const pid = supervisor.status()[0].pid;
+      expect(pid).toBeTruthy();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(supervisor.status()[0]).toMatchObject({ state: "ready", pid });
+    } finally {
+      await supervisor.shutdown();
+    }
+  });
+
   it("stops unused plugins, longest unused first, when a start has no memory left", async () => {
     let running = 0;
     const supervisor = new SandboxSupervisor(

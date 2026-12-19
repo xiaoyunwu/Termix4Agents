@@ -1,0 +1,51 @@
+{
+  "id": "orca-workspace",
+  "name": "Orca Workspace",
+  "description": "Attach to live tmux sessions on Linux and macOS.",
+  "author": { "name": "Orca" },
+  "category": "Terminal",
+  "license": "Apache-2.0",
+  "version": "0.1.0",
+  "engine": { "termix": ">=26.12.1", "api": "^2.9.0" },
+  "capabilities": [
+    "desktop:local",
+    "process:spawn",
+    "hosts:read",
+    "ssh:connect",
+    "credentials:use",
+    "network:serve",
+    "ui:surface"
+  ],
+  "sandbox": {
+    "alwaysOn": true
+  },
+  "contributes": {
+    "permissions": [
+      {
+        "name": "use",
+        "titleKey": "use",
+        "descriptionKey": "use",
+        "defaultRoles": ["admin"]
+      }
+    ],
+    "settings": {
+      "host": {
+        "enableKey": "enableOrca",
+        "enableLabelKey": "enable",
+        "fields": []
+      }
+    },
+    "panels": [{ "id": "orca_hosts", "titleKey": "hosts", "icon": "Server" }],
+    "tabs": [
+      {
+        "id": "orca_terminal",
+        "titleKey": "terminal",
+        "icon": "SquareTerminal",
+        "openFrom": ["palette"]
+      }
+    ]
+  },
+  "locales": "locales",
+  "platforms": ["linux", "darwin"],
+  "desktop": "local"
+}

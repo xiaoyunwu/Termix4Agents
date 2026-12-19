@@ -1,0 +1,248 @@
+import { currentFont, fontFamily } from "../../../terminal-font";
+import { useEffect, useRef, useState } from "react";
+import { usePluginApi } from "@termix-ssh/plugin-sdk/frontend";
+import {
+  clipboardShortcut,
+  runClipboardAction,
+  type Action,
+} from "./clipboard";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  pluginWsUrl,
+} from "@termix-ssh/plugin-sdk/ui";
+import { Terminal } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
+import { installLinks } from "./links";
+import "@xterm/xterm/css/xterm.css";
+import type { Session } from "../backend/sessions";
+
+// Adapted from Termix SSH Terminal's LocalTerminal and GuestShareTerminal.
+// The socket belongs to this plugin so it can run an exact PTY exec.
+export function View({
+  session,
+  visible,
+}: {
+  session: Session;
+  visible: boolean;
+}) {
+  const api = usePluginApi();
+  const mount = useRef<HTMLDivElement>(null);
+  const [notice, report] = useState("");
+  const [retry, reconnect] = useState(0);
+  const live = useRef<Terminal | null>(null);
+  const [menu, setMenu] = useState<{
+    x: number;
+    y: number;
+    selected: boolean;
+  } | null>(null);
+  const [clipboardError, setClipboardError] = useState("");
+  function clipboard(action: Action) {
+    const term = live.current;
+    if (!term) return;
+    setClipboardError("");
+    void runClipboardAction(
+      term,
+      action,
+      () => active.current && live.current === term,
+    ).catch(() => {
+      if (live.current === term) setClipboardError("Clipboard unavailable");
+    });
+  }
+  const { host, scope, target } = session;
+  const active = useRef(visible);
+  useEffect(() => {
+    active.current = visible;
+    if (!visible) {
+      setMenu(null);
+      return;
+    }
+    const frame = requestAnimationFrame(() => live.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [visible]);
+  useEffect(() => {
+    const node = mount.current!;
+    const term = new Terminal({
+      cursorBlink: true,
+      fontSize: currentFont().size,
+      fontFamily: fontFamily(currentFont().family),
+      theme: { background: "#101215" },
+    });
+    live.current = term;
+    setMenu(null);
+    setClipboardError("");
+    term.attachCustomKeyEventHandler((event) => {
+      const action = clipboardShortcut(
+        event,
+        navigator.platform,
+        term.hasSelection(),
+      );
+      if (!action) return true;
+      event.preventDefault();
+      if (event.type === "keydown" && !event.repeat) clipboard(action);
+      return false;
+    });
+    const fit = new FitAddon();
+    term.loadAddon(fit);
+    installLinks(term, node, () => active.current && live.current === term);
+    term.open(node);
+    fit.fit();
+    if (active.current) term.focus();
+    let socket: WebSocket | undefined,
+      disposed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function resume() {
+      if (disposed) return;
+      try {
+        const { data } = await api.get<{ result: Session[]; error?: string }>(
+          "/sessions/" + host,
+        );
+        if (disposed) return;
+        if (data.error) throw Error(data.error);
+        if (data.result.some((s) => s.scope === scope && s.target === target)) {
+          reconnect((n) => n + 1);
+        } else report("Remote session changed or ended.");
+      } catch (error) {
+        if (disposed) return;
+        report(String(error));
+        if (/offline|connection failed|network/i.test(String(error)))
+          timer = setTimeout(resume, 10000);
+      }
+    }
+    const send = (msg: unknown) => {
+      if (socket?.readyState === 1) socket.send(JSON.stringify(msg));
+    };
+    term.onData((data) => {
+      // Keep large bracketed pastes within the input frame limit.
+      for (let start = 0; start < data.length;) {
+        let end = Math.min(start + 16384, data.length);
+        if (end < data.length && /[\uD800-\uDBFF]/.test(data[end - 1])) end--;
+        send({ type: "input", data: data.slice(start, end) });
+        start = end;
+      }
+    });
+    term.onResize(({ cols, rows }) =>
+      send({ type: "resize", cols, rows: Math.max(2, rows) }),
+    );
+    const observer = new ResizeObserver(() => {
+      if (node.clientWidth && node.clientHeight) fit.fit();
+    });
+    observer.observe(node);
+    function updateFont() {
+      const font = currentFont();
+      term.options.fontFamily = fontFamily(font.family);
+      term.options.fontSize = font.size;
+      if (node.clientWidth && node.clientHeight) fit.fit();
+    }
+    const fontObserver = new MutationObserver(updateFont);
+    fontObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["style"],
+    });
+    report("");
+    const query = new URLSearchParams({
+      session: JSON.stringify({ host, scope, target }),
+      cols: String(term.cols),
+      rows: String(Math.max(2, term.rows)),
+    });
+    void pluginWsUrl("orca-workspace", "/attach?" + query, { origin: "local" })
+      .then((url) => {
+        if (disposed) return;
+        if (!url) throw Error("Desktop unavailable");
+        socket = new WebSocket(url.url, url.protocols);
+        socket.onmessage = (e) => term.write(e.data);
+        socket.onclose = (e) => {
+          if (!disposed && host !== 0 && e.code !== 1008) {
+            report("Checking remote session…");
+            timer = setTimeout(resume, 2500);
+            return;
+          }
+          if (!disposed)
+            report(
+              e.reason || "Detached. If the session ended, refresh Hosts.",
+            );
+        };
+      })
+      .catch(() => {
+        if (!disposed) report("Desktop connection failed");
+      });
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      observer.disconnect();
+      fontObserver.disconnect();
+      send({ type: "detach" });
+      socket?.close();
+      term.dispose();
+      node.removeAttribute("title");
+      live.current = null;
+    };
+  }, [host, scope, target, retry]);
+  return (
+    <div className="flex h-full flex-col">
+      {(notice || clipboardError) && (
+        <div className="flex items-center gap-3 px-3 py-2 text-sm">
+          {clipboardError && <span role="status">{clipboardError}</span>}
+          {notice && (
+            <>
+              <span role="status">{notice}</span>
+              <button onClick={() => reconnect(retry + 1)}>Reconnect</button>
+            </>
+          )}
+        </div>
+      )}
+      <div
+        className="min-h-0 flex-1 bg-[#101215] p-2"
+        ref={mount}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          setMenu({
+            x: event.clientX,
+            y: event.clientY,
+            selected: !!live.current?.hasSelection(),
+          });
+        }}
+      />
+      {menu && (
+        <DropdownMenu
+          open
+          modal={false}
+          onOpenChange={(open) => {
+            if (!open) setMenu(null);
+          }}
+        >
+          <DropdownMenuTrigger
+            aria-label="Terminal clipboard"
+            tabIndex={-1}
+            style={{
+              position: "fixed",
+              left: menu.x,
+              top: menu.y,
+              width: 0,
+              height: 0,
+              pointerEvents: "none",
+            }}
+          />
+          <DropdownMenuContent
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              live.current?.focus();
+            }}
+          >
+            <DropdownMenuItem
+              disabled={!menu.selected}
+              onSelect={() => clipboard("copy")}
+            >
+              Copy
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => clipboard("paste")}>
+              Paste
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </div>
+  );
+}

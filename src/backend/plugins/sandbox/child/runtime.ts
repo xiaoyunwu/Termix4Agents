@@ -965,7 +965,9 @@ async function localPty(options?: unknown) {
     },
     resize: (cols: number, rows: number) =>
       void Promise.resolve(result.resize(cols, rows)).catch(() => {}),
-    kill: () => void Promise.resolve(result.kill()).catch(() => {}),
+    kill: () => {
+      if (!port.destroyed && !port.writableEnded) port.end();
+    },
     onData: (handler: (data: string) => void) => {
       dataHandlers.add(handler);
       return () => void dataHandlers.delete(handler);

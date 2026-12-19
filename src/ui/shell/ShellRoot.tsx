@@ -30,7 +30,7 @@ export function ShellRoot({
         <LayoutHost />
         <TabPortals />
         <ComponentSlot slotId="shell.overlay" />
-        <OnboardingHost />
+        {import.meta.env.VITE_ORCA !== "true" && <OnboardingHost />}
         <ColdBootStage />
         <SafeModeNotice />
         <StepUpPromptHost />

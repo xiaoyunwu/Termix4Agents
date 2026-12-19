@@ -211,6 +211,8 @@ export function needsAlwaysOn(
 }
 
 export interface SandboxedPluginSpec {
+  /** Wait for the first request, retaining the normal idle policy afterwards. */
+  deferStart?: boolean;
   manifest: PluginManifest;
   dir: string;
   entryPath: string;
@@ -399,7 +401,11 @@ class PluginProcess {
    * then stops when idle.
    */
   startsAtBoot(): boolean {
-    return this.alwaysOn || this.savedAwake || hasCoreCalls(this.spec.manifest);
+    return (
+      hasCoreCalls(this.spec.manifest) ||
+      this.savedAwake ||
+      (this.alwaysOn && !this.spec.deferStart)
+    );
   }
 
   /** The context durable registrations live in: one while the plugin is on. */

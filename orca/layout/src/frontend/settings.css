@@ -1,0 +1,127 @@
+.agents-profile {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+}
+.agents-avatar {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 12px;
+}
+.agents-profile svg {
+  color: var(--muted-foreground);
+}
+.agents-profile:hover,
+.agents-profile[aria-current],
+.agents-stepper button:hover {
+  background: var(--muted);
+}
+.agents-settings {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: var(--background);
+  font-size: 14px;
+}
+.agents-content {
+  max-width: 720px;
+  margin: auto;
+  padding: 32px clamp(18px, 4vw, 48px);
+  overflow-wrap: anywhere;
+}
+.agents-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  white-space: nowrap;
+}
+.agents-back:hover {
+  text-decoration: underline;
+}
+.agents-settings h1 {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  margin: 26px 0 4px;
+}
+.agents-settings h2 {
+  margin: 36px 0 12px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.agents-card {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 2px 20px 20px;
+}
+.agents-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 0;
+  flex-wrap: wrap;
+}
+.agents-row + .agents-row {
+  border-top: 1px solid var(--border);
+}
+.agents-card + .agents-row {
+  font-size: 13px;
+  padding: 8px 0;
+}
+.agents-stepper,
+.agents-settings select {
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: inherit;
+}
+.agents-settings select {
+  padding: 0 10px;
+  width: 220px;
+  max-width: 100%;
+}
+.agents-stepper {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+.agents-stepper output {
+  min-width: 70px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.agents-stepper button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 100%;
+}
+.agents-stepper button:focus-visible {
+  outline-offset: -3px;
+}
+.agents-stepper button:disabled {
+  opacity: 0.35;
+}
+.agents-sample {
+  background: #101215;
+  color: #f2f3f4;
+  border-radius: 9px;
+  padding: 18px 20px;
+  line-height: 1.6;
+}
+.agents-sample span {
+  color: #7dd3b0;
+}

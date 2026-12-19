@@ -166,23 +166,37 @@ export function createPluginProcess(deps: Deps): PluginProcess {
           : null;
       timer?.unref();
 
-      const exited = new Promise<{
-        code: number | null;
-        signal: string | null;
-      }>((resolve, reject) => {
-        child.once("error", (error) => {
-          running = false;
-          if (timer) clearTimeout(timer);
-          untrack();
-          reject(error);
-        });
-        child.once("close", (code, signal) => {
-          running = false;
-          if (timer) clearTimeout(timer);
-          untrack();
-          resolve({ code, signal });
-        });
-      });
+      // A short-lived CLI can exit during the audit write or sandbox round trip.
+      const output = { stdout: "", stderr: "", truncated: false };
+      if (options.captureOutput) {
+        for (const stream of ["stdout", "stderr"] as const) {
+          child[stream].setEncoding("utf8").on("data", (chunk: string) => {
+            const remaining = 256 * 1024 - output[stream].length;
+            if (chunk.length > remaining) output.truncated = true;
+            output[stream] += chunk.slice(0, remaining);
+          });
+        }
+      }
+      const exited = new Promise<Awaited<PluginProcessHandle["exited"]>>(
+        (resolve, reject) => {
+          child.once("error", (error) => {
+            running = false;
+            if (timer) clearTimeout(timer);
+            untrack();
+            reject(error);
+          });
+          child.once("close", (code, signal) => {
+            running = false;
+            if (timer) clearTimeout(timer);
+            untrack();
+            resolve(
+              options.captureOutput
+                ? { code, signal, output }
+                : { code, signal },
+            );
+          });
+        },
+      );
       // A caller that never awaits exited must not see an unhandled rejection.
       exited.catch(() => {});
 
@@ -313,6 +327,7 @@ const INHERITED_ENV = [
   "TMP",
   "TEMP",
   "TMPDIR",
+  "TMUX_TMPDIR",
   "SystemRoot",
   "windir",
   "ComSpec",

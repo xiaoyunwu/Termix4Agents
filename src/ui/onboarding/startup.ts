@@ -34,7 +34,8 @@ export async function resolveStartupOnboarding(): Promise<StartupOnboarding> {
     mode: null,
     plugins: null,
   };
-  if (isEmbeddedAuthFrame()) return none;
+  if (import.meta.env.VITE_ORCA === "true" || isEmbeddedAuthFrame())
+    return none;
   if (new URLSearchParams(window.location.search).has("view")) return none;
 
   let preferences: UiPreferences;

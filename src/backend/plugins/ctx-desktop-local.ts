@@ -17,6 +17,17 @@ import { remoteJson, requestHeaders } from "../sync/client/http.js";
 import { spawnLocalPty } from "./desktop-local/local-pty.js";
 import { answeredSync } from "./api1-sync.js";
 
+import { onParentMessage } from "../utils/parent-channel.js";
+import { peers, listPeer, attachPeer } from "./desktop-local/tailscale.js";
+
+let authenticated = false;
+if (process.env.TERMIX_PREVIEW_CLI && isEmbedded()) {
+  onParentMessage((message) => {
+    if ((message as { type?: string })?.type === "preview-authenticated")
+      authenticated = true;
+  });
+}
+
 type AuditFn = (
   action: string,
   details: string,
@@ -35,6 +46,9 @@ function isEmbedded(): boolean {
 
 export function createPluginDesktopLocal(deps: Deps): PluginDesktopLocal {
   const { manifest, bag, audit } = deps;
+  const preview =
+    manifest.id === "orca-workspace" && !!process.env.TERMIX_PREVIEW_CLI;
+  const ready = () => isEmbedded() && (!preview || authenticated);
   const audited = new Set<string>();
 
   const guard = async (action: string, details: string, every = false) => {
@@ -44,7 +58,7 @@ export function createPluginDesktopLocal(deps: Deps): PluginDesktopLocal {
       manifest.capabilities,
       action,
     );
-    if (!isEmbedded()) {
+    if (!ready()) {
       throw new Error(
         `Plugin ${manifest.id} used the local machine outside the desktop app`,
       );
@@ -66,7 +80,7 @@ export function createPluginDesktopLocal(deps: Deps): PluginDesktopLocal {
 
   return {
     available: answeredSync<PluginDesktopLocal["available"]>(
-      () => isEmbedded() && manifest.capabilities.includes("desktop:local"),
+      () => ready() && manifest.capabilities.includes("desktop:local"),
     ),
 
     pluginFetch: async (origin, subPath, init) => {
@@ -141,6 +155,18 @@ export function createPluginDesktopLocal(deps: Deps): PluginDesktopLocal {
       } as never)) as never;
     },
 
+    ...(preview
+      ? {
+          tailscalePeers: async () => {
+            await guard("tailscale_peers", "listed Tailscale SSH computers");
+            return peers();
+          },
+          tailscaleList: async (id: string, verify?: boolean) => {
+            await guard("tailscale_list", "listed remote tmux sessions");
+            return listPeer(id, verify);
+          },
+        }
+      : {}),
     info: async () => {
       await guard("desktop_local_info", "read local machine info");
       const home = await localFs.homeInfo();
@@ -270,7 +296,16 @@ export function createPluginDesktopLocal(deps: Deps): PluginDesktopLocal {
     pty: {
       spawn: async (options) => {
         await guard("desktop_local_pty", "started a local shell", true);
-        const child: PluginLocalPty = spawnLocalPty(options);
+        if (options?.tailscalePeer && !preview)
+          throw Error("Tailscale unavailable");
+        const child: PluginLocalPty = options?.tailscalePeer
+          ? await attachPeer(
+              options.tailscalePeer,
+              options.tmuxTarget,
+              options.cols,
+              options.rows,
+            )
+          : spawnLocalPty(options);
         // A shell never outlives the plugin that started it.
         bag.add(() => {
           try {

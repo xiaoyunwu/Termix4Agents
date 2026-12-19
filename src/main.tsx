@@ -7,6 +7,7 @@ import {
   useTitleBarOverlayColors,
 } from "@/shell/TitleBar";
 import { StrictMode, Suspense, lazy, useState, useRef, useEffect } from "react";
+import { TailscaleSignIn } from "@/shell/TailscaleSignIn";
 import { createRoot } from "react-dom/client";
 import "./ui/index.css";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -716,7 +717,13 @@ prepareClientCacheVersion().finally(() => {
     <StrictMode>
       <ThemeProvider defaultTheme="dark" storageKey="vite-ui-theme">
         <BrandingProvider>
-          <RootApp />
+          {import.meta.env.VITE_ORCA === "true" ? (
+            <TailscaleSignIn>
+              <RootApp />
+            </TailscaleSignIn>
+          ) : (
+            <RootApp />
+          )}
         </BrandingProvider>
       </ThemeProvider>
     </StrictMode>,

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case "$(uname -sm)" in
+  "Linux x86_64"|"Darwin x86_64"|"Darwin arm64") ;;
+  *) echo "Unsupported desktop architecture" >&2; exit 1 ;;
+esac
+version=1.106.6
+dest=.orca-tailscale
+if [[ $(uname) == Darwin ]]; then
+  arch=$(go env GOARCH)
+  marker="$dest/$version-darwin-$arch-ssh-only"
+  if [[ -x $dest/tailscaled && -x $dest/tailscale && -f $marker ]]; then exit 0; fi
+  mkdir -p "$dest"
+  rm -f "$dest"/*-ssh-only
+  ./orca/build-tailscaled "$version" "$dest/tailscaled"
+  cp "$(go env GOPATH)/pkg/mod/tailscale.com@v$version/LICENSE" "$dest/"
+  touch "$marker"
+  exit
+fi
+if [[ -x $dest/tailscaled && -x $dest/tailscale && -f $dest/$version-ssh-only ]]; then exit 0; fi
+temp=$(mktemp -d)
+trap 'rm -r -- "$temp"' EXIT
+curl --retry 3 -fsSL "https://pkgs.tailscale.com/stable/tailscale_${version}_amd64.tgz" -o "$temp/client.tgz"
+curl --retry 3 -fsSL "https://raw.githubusercontent.com/tailscale/tailscale/v$version/LICENSE" -o "$temp/LICENSE"
+echo "c5913f5e0ffe507759df6bdc318c6668b808dd798dd48ccdb085403c3b702eb7  $temp/client.tgz" | sha256sum -c -
+echo "a7ca6186a7963a0a60740f6047760eecd7a0234e8c38bd7e1e0bbcb324bda45b  $temp/LICENSE" | sha256sum -c -
+mkdir -p "$dest"
+tar -xzf "$temp/client.tgz" --strip-components=1 -C "$dest" --wildcards '*/tailscale'
+./orca/build-tailscaled "$version" "$dest/tailscaled"
+cp "$temp/LICENSE" "$dest/"
+touch "$dest/$version-ssh-only"

@@ -2,7 +2,9 @@
   "name": "termix",
   "private": true,
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "orca/layout",
+    "orca/workspace"
   ],
   "version": "26.12.1",
   "description": "Self-hosted, plugin-based server management.",

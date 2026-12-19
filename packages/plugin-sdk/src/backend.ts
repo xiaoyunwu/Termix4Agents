@@ -3039,6 +3039,19 @@ export interface PluginLocalResponse {
 }
 
 export interface PluginDesktopLocal {
+  /** Linux desktop preview only. Tailscale SSH uses the signed-in device. */
+  tailscalePeers?: () => Promise<
+    Array<{ id: string; name: string; online: boolean; own: boolean }>
+  >;
+  tailscaleList?: (
+    id: string,
+    verify?: boolean,
+  ) => Promise<{
+    scope: string;
+    stdout: string;
+    stderr: string;
+    code: number | null;
+  }>;
   /** Whether local access is possible: embedded backend and capability granted. */
   available: () => Promise<boolean>;
   /**
@@ -3130,6 +3143,9 @@ export interface PluginDesktopLocal {
     spawn: (options?: {
       cols?: number;
       rows?: number;
+      /** Linux only. Attach directly to an existing uid/pid/start_time/$session_id. */
+      tmuxTarget?: string;
+      tailscalePeer?: { id: string; scope: string };
       /** "wsl" on Windows starts WSL instead of PowerShell. */
       shell?: string;
     }) => Promise<PluginLocalPty>;
@@ -3575,6 +3591,8 @@ export interface PluginCapabilities {
 }
 
 export interface PluginProcessOptions {
+  /** Collect short command output at spawn, even before a remote listener connects. */
+  captureOutput?: boolean;
   /** Added to a small base environment (PATH, HOME, temp, locale, proxy), never the whole server one. */
   env?: Record<string, string>;
   cwd?: string;
@@ -3589,7 +3607,12 @@ export interface PluginProcessHandle {
   onStdout: (listener: (chunk: string) => void) => void;
   onStderr: (listener: (chunk: string) => void) => void;
   /** Settles when the program ends, or rejects when it cannot start. */
-  readonly exited: Promise<{ code: number | null; signal: string | null }>;
+  readonly exited: Promise<{
+    code: number | null;
+    signal: string | null;
+    /** Present with captureOutput. Each stream is capped at 256 Ki characters. */
+    output?: { stdout: string; stderr: string; truncated: boolean };
+  }>;
   kill: (signal?: "SIGTERM" | "SIGKILL") => void;
 }
 

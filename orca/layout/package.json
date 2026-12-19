@@ -1,0 +1,9 @@
+{
+  "name": "@termix-plugin/orca-layout",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "peerDependencies": {
+    "@termix-ssh/plugin-sdk": "^2.13.1"
+  }
+}

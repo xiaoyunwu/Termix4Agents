@@ -21,8 +21,8 @@ vi.mock("../../database/repositories/factory.js", () => ({
 }));
 vi.mock("../../plugins/manage.js", () => ({
   applyStoredPluginChoices: async () => {},
-  restoreMissingPlugins: async () => [],
-  installNewShippedPlugins: async () => [],
+  restoreMissingPlugins: vi.fn(async () => []),
+  installNewShippedPlugins: vi.fn(async () => []),
   updateStuckSyncProvider: async () => {},
 }));
 vi.mock("../../plugins/revocations.js", () => ({
@@ -36,6 +36,8 @@ vi.mock("../../plugins/signers.js", () => ({
 }));
 vi.mock("../../plugins/bundled-index.js", () => ({
   initialPluginState: () => "enabled",
+  requiredDesktopPlugin: () => false,
+  isWorkspacePreview: vi.fn(() => false),
 }));
 
 const { getPluginRuntime, initializePlugins, resetPluginRuntime } =
@@ -53,6 +55,26 @@ function plugin(id: string): LoadedPlugin {
 afterEach(() => resetPluginRuntime());
 
 describe("initializePlugins", () => {
+  it("does not fetch omitted plugins from older desktop profiles", async () => {
+    const { isWorkspacePreview } =
+      await import("../../plugins/bundled-index.js");
+    const { restoreMissingPlugins, installNewShippedPlugins } =
+      await import("../../plugins/manage.js");
+    vi.mocked(isWorkspacePreview).mockReturnValueOnce(true);
+    vi.mocked(restoreMissingPlugins).mockClear();
+    vi.mocked(installNewShippedPlugins).mockClear();
+    const { loader } = getPluginRuntime();
+    vi.spyOn(loader, "loadAll").mockResolvedValue([plugin("notes")]);
+    vi.spyOn(loader, "activateAll").mockResolvedValue({
+      activated: ["notes"],
+      blocked: new Map(),
+      failed: new Map(),
+    });
+    await initializePlugins();
+    expect(restoreMissingPlugins).not.toHaveBeenCalled();
+    expect(installNewShippedPlugins).not.toHaveBeenCalled();
+  });
+
   it("reports the plugins listed once they are found, before they finish activating", async () => {
     const listed = vi.fn();
     const { loader } = getPluginRuntime();

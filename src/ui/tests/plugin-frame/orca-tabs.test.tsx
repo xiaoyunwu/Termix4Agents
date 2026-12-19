@@ -1,0 +1,119 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import { Layout } from "../../../../orca/layout/src/frontend/Layout";
+
+const { openTab, setActive, close } = vi.hoisted(() => ({
+  openTab: vi.fn(),
+  setActive: vi.fn(),
+  close: vi.fn(),
+}));
+const local = { host: 0, scope: "local", target: "1/22/33/$2", name: "Build" };
+const remote = { ...local, host: 7, scope: "remote" };
+const list = [
+  { id: "a", type: "orca_terminal", data: { session: local } },
+  {
+    id: "b",
+    type: "orca_terminal",
+    data: { session: remote, hostTitle: "Laptop" },
+  },
+];
+type Props = {
+  onSession: (s: typeof local, name: string) => void;
+  onDelete: (s: typeof local) => void;
+};
+function Sidebar({ onSession, onDelete }: Props) {
+  return (
+    <>
+      <button onClick={() => onSession(local, "This computer")}>Local</button>
+      <button onClick={() => onSession(remote, "Laptop")}>Remote</button>
+      <button
+        onClick={() => onSession({ ...remote, target: "1/23/45/$2" }, "Laptop")}
+      >
+        Replacement
+      </button>
+      <button onClick={() => onDelete(local)}>Deleted</button>
+    </>
+  );
+}
+vi.mock("@termix-ssh/plugin-sdk/frontend", () => ({
+  useTabs: () => ({ openTab }),
+  useShell: () => ({
+    tabs: { list, topLevel: list, activeId: "b", setActive, close },
+  }),
+  usePluginComponent: (name: string) =>
+    name === "orca.hosts" ? Sidebar : null,
+}));
+vi.mock("@termix-ssh/plugin-sdk/ui", () => ({
+  SurfaceScope: () => null,
+  ShellConfirmCapture: () => null,
+  TabStage: () => null,
+}));
+it("focuses only an exact session and closes the selected tab independently", () => {
+  const scroll = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  try {
+    render(<Layout />);
+    const click = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    click("Local");
+    expect(setActive).toHaveBeenLastCalledWith("a");
+    click("Remote");
+    expect(setActive).toHaveBeenLastCalledWith("b");
+    expect(openTab).not.toHaveBeenCalled();
+    click("Replacement");
+    expect(openTab).toHaveBeenCalledOnce();
+    click("Build");
+    expect(setActive).toHaveBeenLastCalledWith("a");
+    click("Close Build · Laptop");
+    expect(close).toHaveBeenCalledWith("b");
+    click("Deleted");
+    expect(close).toHaveBeenLastCalledWith("a");
+  } finally {
+    HTMLElement.prototype.scrollIntoView = scroll;
+  }
+});
+
+it("opens user settings, persists fonts by account and keeps sessions open", async () => {
+  const scroll = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  const profile = { id: "47", name: "Sam Lee", login: "sam@example.com" };
+  vi.stubGlobal("electronAPI", {
+    agentsProfile: async () => profile,
+    agentsFonts: async () => ["Ubuntu Mono", "DejaVu Sans Mono"],
+  });
+  const key = "termix.agents.font.47";
+  close.mockClear();
+  try {
+    const page = render(<Layout />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sam Lee" }));
+    expect(screen.getByRole("heading", { name: "User settings" })).toBeTruthy();
+    await screen.findByRole("option", { name: "Ubuntu Mono" });
+    fireEvent.change(screen.getByLabelText("Font family"), {
+      target: { value: "Ubuntu Mono" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Increase font size" }));
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual({
+      size: 16,
+      family: "Ubuntu Mono",
+    });
+    expect(screen.getByLabelText("Terminal preview").style.fontSize).toBe(
+      "16px",
+    );
+    fireEvent.click(screen.getByText("Back to workspace"));
+    expect(screen.queryByText("User settings")).toBeNull();
+    expect(close).not.toHaveBeenCalled();
+    page.unmount();
+    render(<Layout />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sam Lee" }));
+    expect(screen.getByText("16 px")).toBeTruthy();
+    fireEvent.click(screen.getByText("Reset to defaults"));
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual({
+      size: 15,
+      family: "",
+    });
+  } finally {
+    localStorage.removeItem(key);
+    HTMLElement.prototype.scrollIntoView = scroll;
+    vi.unstubAllGlobals();
+  }
+});

@@ -1,0 +1,5 @@
+{
+  "extends": "@termix-ssh/plugin-sdk/tsconfig.plugin.json",
+  "compilerOptions": { "strict": true },
+  "include": ["src"]
+}

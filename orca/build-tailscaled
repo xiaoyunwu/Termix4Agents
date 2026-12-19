@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Build the upstream SSH server with the userspace forwarding fallback disabled.
+set -euo pipefail
+version=$1
+out=$(python3 -c 'import os,sys;print(os.path.abspath(sys.argv[1]))' "$2")
+temp=$(mktemp -d)
+trap 'rm -r -- "$temp"' EXIT
+cd "$temp"
+go mod download -json "tailscale.com@v$version" >module.json
+sourceDir=$(python3 - <<'PY'
+import json, pathlib, shutil
+module = json.load(open("module.json"))
+if module["Sum"] != "h1:B74p2QKw74hoeP8ZMTW33+xxdfD81ZA6IQrC5pWStM4=":
+    raise SystemExit("Review Tailscale source and userspace hooks before upgrading")
+root = shutil.copytree(module["Dir"], "source", copy_function=shutil.copyfile)
+for directory in pathlib.Path(root).rglob("*"):
+    if directory.is_dir(): directory.chmod(0o700)
+pathlib.Path(root).chmod(0o700)
+src = pathlib.Path(root) / "cmd/tailscaled/netstack.go"
+
+code = src.read_text()
+anchor = "ns.ProcessLocalIPs = onlyNetstack"
+if code.count(anchor) != 1:
+    raise SystemExit("Review Tailscale netstack initialization")
+# The LocalBackend dispatches Tailscale SSH before these hooks. Decline
+# unhandled connections instead of forwarding them to 127.0.0.1.
+code = code.replace('"tailscale.com/tsd"', '"tailscale.com/tsd"\n\t"tailscale.com/types/nettype"')
+src.write_text(code.replace(anchor, anchor + """
+    ns.GetTCPHandlerForFlow = func(_, _ netip.AddrPort) (func(net.Conn), bool) { return nil, true }
+    ns.GetUDPHandlerForFlow = func(_, _ netip.AddrPort) (func(nettype.ConnPacketConn), bool) { return nil, true }
+"""))
+
+print(root)
+PY
+)
+cd "$sourceDir"
+if [[ ${GOOS:-$(go env GOOS)} == darwin ]]; then
+  go build -trimpath -mod=readonly -ldflags="-s -w -X tailscale.com/version.shortStamp=$version" -o "$(dirname "$out")/tailscale" ./cmd/tailscale
+else
+  export CGO_ENABLED=0
+fi
+go build -trimpath -mod=readonly \
+  -ldflags="-s -w -X tailscale.com/version.shortStamp=$version -X tailscale.com/version.longStamp=$version-termix" \
+  -o "$out" ./cmd/tailscaled

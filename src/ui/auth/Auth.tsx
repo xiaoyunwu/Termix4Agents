@@ -151,6 +151,7 @@ export function clearDesktopManualLogout() {
 }
 
 function hasDesktopManualLogout() {
+  if (import.meta.env.VITE_ORCA === "true") return false;
   return localStorage.getItem(DESKTOP_MANUAL_LOGOUT_KEY) === "true";
 }
 
@@ -1277,6 +1278,15 @@ export function Auth({ onLogin }: AuthProps) {
     desktopAutoSessionDone === null
   ) {
     return <LoadingState className="fixed inset-0 bg-background" />;
+  }
+
+  if (import.meta.env.VITE_ORCA === "true" && localDesktopAuth) {
+    return (
+      <div className="fixed inset-0 flex flex-col gap-4 items-center justify-center">
+        <p>Could not start the local desktop session.</p>
+        <Button onClick={() => window.location.reload()}>Retry</Button>
+      </div>
+    );
   }
 
   if (webviewAuthSuccess || (isInElectronWebView() && webviewAuthSuccess))

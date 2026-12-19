@@ -13,6 +13,7 @@ export function resolveLayoutId(
   look: LookResponse | null,
   lastShown: string | null = null,
 ): string {
+  if (import.meta.env.VITE_ORCA === "true") return "orca";
   if (!look) return lastShown ?? "";
   return look.layoutId ?? look.defaults.layout ?? look.defaultLook.layout ?? "";
 }

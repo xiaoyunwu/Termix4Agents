@@ -15,7 +15,8 @@ import {
   nextIconHref,
 } from "./branding-document.ts";
 
-const DEFAULT_APP_NAME = "Termix";
+const DEFAULT_APP_NAME =
+  import.meta.env.VITE_ORCA === "true" ? "Termix4Agents" : "Termix";
 const DEFAULT_ICON_HREFS: Record<string, string> = {};
 
 interface BrandingContextValue {
@@ -61,13 +62,21 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
     logo: null,
   });
 
+  const applyBranding = useCallback((settings: BrandingSettings) => {
+    const branding =
+      import.meta.env.VITE_ORCA === "true"
+        ? { ...settings, appName: DEFAULT_APP_NAME }
+        : settings;
+    setBranding(branding);
+    applyDocumentBranding(branding);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     getBranding()
       .then((settings) => {
         if (cancelled) return;
-        setBranding(settings);
-        applyDocumentBranding(settings);
+        applyBranding(settings);
       })
       .catch(() => {})
       .finally(() => {
@@ -76,12 +85,7 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
-
-  const applyBranding = useCallback((settings: BrandingSettings) => {
-    setBranding(settings);
-    applyDocumentBranding(settings);
-  }, []);
+  }, [applyBranding]);
 
   const value = useMemo(
     () => ({

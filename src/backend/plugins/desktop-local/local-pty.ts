@@ -128,15 +128,47 @@ function loadNodePty(): NodePty {
 export const MAX_PTY_COLS = 500;
 export const MAX_PTY_ROWS = 300;
 
+// A login shell would accept input even after a stale selection. Start only
+// the tmux client, with the generation check in the same server command.
+export function localTmuxCommand(target: string) {
+  if (
+    (process.platform !== "linux" && process.platform !== "darwin") ||
+    typeof target !== "string" ||
+    !/^\d+\/\d+\/\d+\/\$\d+$/.test(target)
+  ) {
+    throw new Error("Invalid local tmux target");
+  }
+  const id = target.split("/")[3];
+  return {
+    file: "tmux",
+    args: [
+      "-L",
+      "default",
+      "-N",
+      "if-shell",
+      "-F",
+      "-t",
+      id,
+      "#{==:#{uid}/#{pid}/#{start_time}/#{session_id}," + target + "}",
+      `attach-session -t '${id}'`,
+      "display-message -p stale",
+    ],
+  };
+}
+
 export function spawnLocalPty(options?: {
   cols?: number;
   rows?: number;
   shell?: string;
+  tmuxTarget?: string;
 }): PluginLocalPty {
   const pty = loadNodePty();
   const cols = Math.min(MAX_PTY_COLS, Math.max(2, Number(options?.cols) || 80));
   const rows = Math.min(MAX_PTY_ROWS, Math.max(1, Number(options?.rows) || 24));
-  const shellConfig = resolveLocalShell(process.platform, options?.shell);
+  const shellConfig =
+    options?.tmuxTarget !== undefined
+      ? localTmuxCommand(options.tmuxTarget)
+      : resolveLocalShell(process.platform, options?.shell);
 
   const start = () =>
     pty.spawn(shellConfig.file, shellConfig.args, {

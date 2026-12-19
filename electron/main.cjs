@@ -659,6 +659,116 @@ const ipc = createIpcGuard({
   log: logToFile,
 });
 
+const preview = app.isPackaged
+  ? fs.existsSync(
+      path.join(process.resourcesPath, "orca-tailscale", "tailscaled"),
+    )
+  : process.env.VITE_ORCA === "true";
+const windowTitle = preview ? "Termix4Agents" : "Termix";
+if (preview) {
+  if (process.platform === "darwin") {
+    // Finder launches do not inherit the login shell's Homebrew paths.
+    const paths = (process.env.PATH || "/usr/bin:/bin:/usr/sbin:/sbin").split(
+      ":",
+    );
+    const brew =
+      process.arch === "arm64"
+        ? ["/opt/homebrew/bin", "/usr/local/bin"]
+        : ["/usr/local/bin", "/opt/homebrew/bin"];
+    process.env.PATH = [...new Set([...paths, ...brew])].join(":");
+  }
+  const network = require("./orca-tailscale.cjs").createClient({
+    bin: app.isPackaged
+      ? path.join(process.resourcesPath, "orca-tailscale")
+      : path.join(__dirname, "../.orca-tailscale"),
+    data: path.join(app.getPath("userData"), "tailscale"),
+    open: (url) => shell.openExternal(url),
+    warn: () => {
+      void dialog.showMessageBox(mainWindow, {
+        type: "warning",
+        message: "Tailscale SSH could not start on this computer",
+        detail:
+          "You can use local sessions. Check your Tailscale SSH permissions before connecting from another device.",
+      });
+    },
+  });
+  // The embedded backend runs from the application bundle, not the caller's folder.
+  const initialDirectory =
+    (!app.isPackaged && process.env.TERMIX_LAUNCH_DIRECTORY) || process.cwd();
+  const launchDirectory =
+    process.platform === "darwin" && initialDirectory === "/"
+      ? app.getPath("home")
+      : initialDirectory;
+  ipc.handle("session-launch-directory", () => launchDirectory);
+  ipc.handle("agents-profile", () => {
+    const profile = network.profile();
+    if (!profile) return null;
+    const username = require("node:os").userInfo().username;
+    return {
+      id: profile.id || profile.login || username,
+      name: profile.name || username,
+      login: profile.login,
+    };
+  });
+  ipc.handle("agents-fonts", async () => {
+    if (!network.profile()) return [];
+    const exec = require("node:util").promisify(
+      require("node:child_process").execFile,
+    );
+    if (process.platform === "darwin") {
+      const script = `
+        ObjC.import("AppKit");
+        const manager = $.NSFontManager.sharedFontManager;
+        const names = ObjC.deepUnwrap(manager.availableFontNamesWithTraits($.NSFixedPitchFontMask));
+        names.map(name => ObjC.unwrap($.NSFont.fontWithNameSize(name, 14).familyName)).join("\\n");
+      `;
+      const fonts = await exec(
+        "/usr/bin/osascript",
+        ["-l", "JavaScript", "-e", script],
+        { timeout: 4000 },
+      ).catch(() => ({ stdout: "" }));
+      return [
+        ...new Set([
+          "Menlo",
+          "Monaco",
+          ...fonts.stdout.split("\n").filter(Boolean),
+        ]),
+      ].sort();
+    }
+    const { stdout } = await exec(
+      "/usr/bin/fc-list",
+      [":spacing=100", "-f", "%{family[0]}\n"],
+      { timeout: 3000 },
+    );
+    return [
+      ...new Set(
+        stdout
+          .split("\n")
+          .filter((name) => name && !/emoji|signwriting/i.test(name)),
+      ),
+    ].sort();
+  });
+  ipc.handle("session-directory", async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: "Choose a session home directory",
+      defaultPath: launchDirectory,
+      properties: ["openDirectory"],
+      buttonLabel: "Choose folder",
+    });
+    return result.canceled ? null : result.filePaths[0];
+  });
+  async function networkState(request) {
+    const status = await request();
+    if (status === "connected") {
+      backendProcess?.send({ type: "preview-authenticated" });
+    }
+    return status;
+  }
+  ipc.handle("tailscale-status", () => networkState(network.status));
+  ipc.handle("tailscale-connect", () => networkState(network.connect));
+  app.once("will-quit", () => network.stop());
+}
+
 ipc.handle("embedded-view-open", (_event, options) =>
   embeddedViews.open(options),
 );
@@ -1172,6 +1282,11 @@ function startBackendServer() {
           DATA_DIR: dataDir,
           NODE_ENV: "production",
           ELECTRON_EMBEDDED: "true",
+          TERMIX_PREVIEW_CLI: preview
+            ? app.isPackaged
+              ? path.join(process.resourcesPath, "orca-tailscale", "tailscale")
+              : path.join(__dirname, "../.orca-tailscale/tailscale")
+            : "",
           TERMIX_DESKTOP_LAUNCH_SECRET: LAUNCH_SECRET,
           PORT: String(backendPort),
           EMBEDDED_BACKEND_PORT: String(backendPort),
@@ -1257,6 +1372,14 @@ function startBackendServer() {
     });
 
     backendProcess.on("message", (msg) => {
+      if (preview && msg?.type === "preview-ssh-check") {
+        if (
+          typeof msg.url === "string" &&
+          /^https:\/\/login\.tailscale\.com\/a\/[a-zA-Z0-9_-]+$/.test(msg.url)
+        )
+          void shell.openExternal(msg.url).catch(() => {});
+        return;
+      }
       if (pluginSandbox?.handle(msg, spawned)) return;
       if (msg?.type === "plugins-listed") {
         backendPluginsListed = true;
@@ -1424,7 +1547,7 @@ function createTray() {
     }
 
     tray = new Tray(trayIcon);
-    tray.setToolTip("Termix");
+    tray.setToolTip(windowTitle);
 
     const contextMenu = Menu.buildFromTemplate([
       {
@@ -1541,7 +1664,7 @@ function createWindow() {
     height: 800,
     minWidth: 800,
     minHeight: 600,
-    title: "Termix",
+    title: windowTitle,
     // The app draws its own title bar so it follows the active theme. macOS
     // keeps the traffic lights on top of it, Windows and Linux get the
     // native controls as an overlay whose colors the renderer keeps in sync.
@@ -1572,9 +1695,14 @@ function createWindow() {
       webviewTag: false,
       offscreen: false,
     },
-    show: true,
+    show: !preview,
+    ...(preview ? { backgroundColor: "#0c0d0b" } : {}),
   });
 
+  if (preview)
+    mainWindow.setBounds(
+      require("electron").screen.getPrimaryDisplay().workArea,
+    );
   const ses = mainWindow.webContents.session;
   ses.setPermissionRequestHandler((_contents, permission, callback) => {
     callback(CLIPBOARD_PERMISSIONS.has(permission));
@@ -1706,16 +1834,39 @@ function createWindow() {
     },
   );
 
-  mainWindow.once("ready-to-show", () => {
-    mainWindow.show();
-    mainWindow.focus();
-  });
-
-  setTimeout(() => {
-    if (mainWindow && !mainWindow.isVisible()) {
-      mainWindow.show();
-    }
-  }, 3000);
+  const win = mainWindow;
+  const reveal = () => {
+    if (win.isDestroyed() || win.isVisible()) return;
+    if (preview) win.maximize();
+    win.show();
+    win.focus();
+  };
+  if (preview) {
+    // The first compositor frame can still be the unthemed HTML document.
+    const timeout = setTimeout(reveal, 15000);
+    const onThemeReady = (event) => {
+      if (
+        event.sender !== win.webContents ||
+        event.senderFrame !== win.webContents.mainFrame ||
+        !isOwnPageUrl(event.senderFrame.url)
+      )
+        return;
+      clearTimeout(timeout);
+      ipcMain.removeListener("preview-theme-ready", onThemeReady);
+      reveal();
+    };
+    ipcMain.on("preview-theme-ready", onThemeReady);
+    win.once("closed", () => {
+      clearTimeout(timeout);
+      ipcMain.removeListener("preview-theme-ready", onThemeReady);
+    });
+  } else {
+    win.once("ready-to-show", () => {
+      win.show();
+      win.focus();
+    });
+    setTimeout(reveal, 3000);
+  }
 
   mainWindow.webContents.on(
     "did-fail-load",

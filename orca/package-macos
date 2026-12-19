@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Build on a native Intel or Apple Silicon Mac. Avoid mixing native addons.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case "$(uname -sm)" in
+  "Darwin arm64") arch=arm64; goarch=arm64 ;;
+  "Darwin x86_64") arch=x64; goarch=amd64 ;;
+  *) echo "Build this DMG on macOS with Xcode installed." >&2; exit 1 ;;
+esac
+[[ $(node -p process.arch) == "$arch" && $(go env GOARCH) == "$goarch" ]] || {
+  echo "Use matching Node and Go toolchains for $arch." >&2; exit 1
+}
+root=$PWD
+mkdir -p "$root/release"
+stage=$(mktemp -d)
+trap 'rm -rf -- "$stage"' EXIT
+{ git ls-files -z --cached; git ls-files -z --others --exclude-standard -- orca electron src; } |
+  tar -cf - --null -T - | tar -C "$stage" -xf -
+cd "$stage"
+npm run ci:install
+node scripts/install-macos-sharp.cjs
+./orca/prepare-tailscale
+node scripts/build-plugin-runtime.cjs --platform darwin --arch "$arch"
+./orca/run build
+node <<'JS'
+const fs = require("node:fs");
+const config = require("./electron-builder.json");
+delete config.protocols;
+config.extraResources.push({from: ".orca-tailscale", to: "orca-tailscale"});
+config.productName = "Termix4Agents";
+config.appId = "local.termix4agents.desktop";
+config.dmg.artifactName = "Termix4Agents-macOS-${arch}.dmg";
+fs.writeFileSync("electron-builder.json", JSON.stringify(config));
+const file = "electron/main.cjs";
+fs.writeFileSync(file, fs.readFileSync(file, "utf8")
+  .replace(/^  (registerLinkScheme|startAppUpdater)\(\);$/gm, ""));
+JS
+TERMIX_REQUIRE_PLUGIN_RUNTIME=1 node_modules/.bin/electron-builder --mac dmg "--$arch" --publish never
+install -m 644 "release/Termix4Agents-macOS-$arch.dmg" "$root/release/"
+install -m 755 orca/recover "$root/release/termix-recover"

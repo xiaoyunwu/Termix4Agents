@@ -969,6 +969,7 @@ export class PluginBridge {
         String(file),
         Array.isArray(list) ? list.map(String) : [],
         {
+          ...(opts.captureOutput === true ? { captureOutput: true } : {}),
           ...(typeof opts.cwd === "string" ? { cwd: opts.cwd } : {}),
           ...(opts.env && typeof opts.env === "object"
             ? { env: plainObject(opts.env) }
@@ -1682,6 +1683,11 @@ export class PluginBridge {
       const port = endpoint.openStream();
       const offData = pty.onData((data) => {
         if (!port.destroyed) port.write({ d: data, b: false });
+      });
+      // The WebSocket actor is revoked before the child gets the close
+      // event. Ending this dedicated stream can only stop its own PTY.
+      port.on("remote-end", () => {
+        if (!port.writableEnded) pty.kill();
       });
       const offExit = pty.onExit((code) => {
         port.endMeta = { code };

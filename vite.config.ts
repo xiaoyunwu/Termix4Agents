@@ -132,6 +132,11 @@ function devCors() {
 
 export default defineConfig({
   plugins: [
+    process.env.VITE_ORCA === "true" && {
+      name: "termix-agents-title",
+      transformIndexHtml: (html) =>
+        html.replace("<title>Termix</title>", "<title>Termix4Agents</title>"),
+    },
     devCors(),
     react(),
     tailwindcss(),

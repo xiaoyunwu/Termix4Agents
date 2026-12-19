@@ -84,8 +84,13 @@ async function runWithConcurrency(items, limit, worker) {
 }
 
 async function main() {
-  const profile = resolveProfile();
-  const plugins = pluginsForProfile(loadBundledPlugins(root), profile);
+  const preview = process.env.VITE_ORCA === "true";
+  const profile = preview ? "orca" : resolveProfile();
+  const pins = loadBundledPlugins(root);
+  const plugins = preview
+    ? pins.filter((plugin) => plugin.id === "classic-themes")
+    : pluginsForProfile(pins, profile);
+  const workspace = new Set(["orca-layout", "orca-workspace"]);
   const flag = process.argv.indexOf("--local");
   const localArg =
     flag !== -1 ? process.argv[flag + 1] : process.env.TERMIX_LOCAL_PLUGINS;
@@ -96,6 +101,13 @@ async function main() {
     execFileSync(node, buildArgs, { cwd: repo, stdio: "inherit" });
   });
   const local = findLocalPluginBuilds(localDir);
+  if (preview) {
+    for (const id of local.keys()) {
+      if (!workspace.has(id)) local.delete(id);
+    }
+    if (!plugins.length || ![...workspace].every((id) => local.has(id)))
+      throw Error("Missing desktop theme or workspace plugins");
+  }
 
   fs.rmSync(destination, { recursive: true, force: true });
   fs.mkdirSync(destination, { recursive: true });
@@ -121,9 +133,17 @@ async function main() {
   }
 
   const staged = [...pinned, ...extra];
+  const index = buildBundledIndex(plugins, staged, profile);
+  if (preview) {
+    index.plugins = {
+      "classic-themes": { defaultLook: true, requiredDesktop: true },
+      "orca-layout": { defaultLook: true, requiredDesktop: true },
+      "orca-workspace": { requiredDesktop: true },
+    };
+  }
   fs.writeFileSync(
     path.join(destination, "bundled-index.json"),
-    `${JSON.stringify(buildBundledIndex(plugins, staged, profile), null, 2)}
+    `${JSON.stringify(index, null, 2)}
 `,
   );
 
