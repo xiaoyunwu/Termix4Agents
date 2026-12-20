@@ -669,7 +669,10 @@ if (preview) {
   if (process.platform === "linux" && app.isPackaged) {
     // Desktop launches may omit user-installed CLIs such as Codex.
     const paths = [
-      path.join(process.resourcesPath, "orca-tools/bin"),
+      require("./orca-tools.cjs").installTools(
+        path.join(process.resourcesPath, "orca-tools"),
+        app.getPath("home"),
+      ),
       ...(process.env.PATH || "/usr/bin:/bin").split(":"),
       path.join(app.getPath("home"), ".local/bin"),
       path.join(process.resourcesPath, "orca-tailscale"),

@@ -81,6 +81,7 @@ unsquashfs -quiet -o "$("$image" --appimage-offset)" -d verify "$image" \
   resources/orca-tools resources/orca-tailscale
 verify/resources/orca-tools/bin/ssh -V
 verify/resources/orca-tools/bin/tmux -V
+node orca/tests/appimage-tools.cjs verify/resources/orca-tools
 verify/resources/orca-tailscale/tailscale version
 verify/resources/orca-tailscale/tailscaled --version
 install -m 755 release/Termix-Preview-x86_64.AppImage "$root/release/"
