@@ -33,6 +33,9 @@ try {
   client.onData(() => {});
   for (let i = 0; i < 80 && count() !== "1"; i++) await sleep(40);
   assert.equal(count(), "1");
+  assert.equal(tmux("show-options", "-v", "status"), "on");
+  assert.equal(tmux("show-options", "-v", "status-style"), "default");
+  assert.equal(tmux("show-options", "-v", "status-format[0]"), "");
   client.kill();
   for (let i = 0; i < 80 && count() !== "0"; i++) await sleep(40);
   assert.equal(count(), "0");

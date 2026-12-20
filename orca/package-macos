@@ -10,6 +10,9 @@ esac
 [[ $(node -p process.arch) == "$arch" && $(go env GOARCH) == "$goarch" ]] || {
   echo "Use matching Node and Go toolchains for $arch." >&2; exit 1
 }
+for tool in tmux dylibbundler; do
+  command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
+done
 root=$PWD
 mkdir -p "$root/release"
 stage=$(mktemp -d)
@@ -17,6 +20,26 @@ trap 'rm -rf -- "$stage"' EXIT
 { git ls-files -z --cached; git ls-files -z --others --exclude-standard -- orca electron src; } |
   tar -cf - --null -T - | tar -C "$stage" -xf -
 cd "$stage"
+# Copy and relink in staging only. The installed app needs no Homebrew paths.
+tools="$stage/.orca-tools"
+mkdir -p "$tools/bin" "$tools/licenses"
+install -m 755 "$(command -v tmux)" "$tools/bin/tmux"
+dylibbundler -cd -b -x "$tools/bin/tmux" -d "$tools/lib/" -p '@executable_path/../lib/'
+for file in "$tools/bin/tmux" "$tools"/lib/*.dylib; do
+  lipo "$file" -verify_arch "$(uname -m)"
+  if otool -L "$file" | grep -E '^[[:space:]]+/(opt/homebrew|usr/local)/'; then
+    echo "Unexpected Homebrew dependency in $file" >&2
+    exit 1
+  fi
+done
+for formula in tmux libevent ncurses utf8proc; do
+  prefix=$(brew --prefix "$formula" 2>/dev/null) || continue
+  for license in "$prefix"/{COPYING*,LICENSE*,COPYRIGHT*}; do
+    if [[ -f $license ]]; then cp "$license" "$tools/licenses/$formula-$(basename "$license")"; fi
+  done
+done
+"$tools/bin/tmux" -V
+/usr/bin/ssh -V
 npm run ci:install
 node scripts/install-macos-sharp.cjs
 ./orca/prepare-tailscale
@@ -27,6 +50,7 @@ const fs = require("node:fs");
 const config = require("./electron-builder.json");
 delete config.protocols;
 config.extraResources.push({from: ".orca-tailscale", to: "orca-tailscale"});
+config.extraResources.push({from: ".orca-tools", to: "orca-tools"});
 config.productName = "Termix4Agents";
 config.appId = "local.termix4agents.desktop";
 config.dmg.artifactName = "Termix4Agents-macOS-${arch}.dmg";

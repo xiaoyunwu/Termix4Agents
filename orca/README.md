@@ -88,7 +88,7 @@ Check that text reaches only the focused tab, can be reviewed before submission,
 
 ## macOS desktop
 
-The Intel and Apple Silicon builds share the Linux preview's Classic Themes, layout and tmux workspace. Use the native architecture on each Mac, Xcode command line tools (including /usr/bin/python3), Node and npm as above, Rust, Go 1.27.5 and tmux 3.6. Install any agent CLI you want to launch. Finder launches include the standard Homebrew paths and default to home when the working directory is the filesystem root.
+The Intel and Apple Silicon builds share the Linux preview's Classic Themes, layout and tmux workspace. Use the native architecture on each Mac, Xcode command line tools (including /usr/bin/python3), Node and npm as above, Rust, Go 1.27.5, tmux 3.6 and [dylibbundler](https://github.com/auriamg/macdylibbundler) on the build Mac. Install the last two with `brew install tmux dylibbundler`. The DMG includes tmux and its libraries alongside Tailscale and uses the macOS OpenSSH client at `/usr/bin/ssh`. Install any agent CLI you want to launch. Finder launches include the standard Homebrew paths and default to home when the working directory is the filesystem root.
 
 Run `./orca/run dev` for development or `./orca/package-macos` for a native DMG in release. The files are named Termix4Agents-macOS-x64.dmg and Termix4Agents-macOS-arm64.dmg. Signing and notarization depend on the Mac's configured credentials. Use the desktop DMG build for the private userspace Tailscale daemon. The app requests fresh Tailscale authorization on launch and enables SSH after login, subject to tailnet policy.
 

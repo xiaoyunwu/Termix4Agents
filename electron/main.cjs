@@ -685,6 +685,11 @@ if (preview) {
       process.arch === "arm64"
         ? ["/opt/homebrew/bin", "/usr/local/bin"]
         : ["/usr/local/bin", "/opt/homebrew/bin"];
+    if (app.isPackaged) {
+      paths.unshift(path.join(process.resourcesPath, "orca-tools/bin"));
+      paths.push(path.join(process.resourcesPath, "orca-tailscale"));
+    }
+    paths.push(path.join(app.getPath("home"), ".local/bin"));
     process.env.PATH = [...new Set([...paths, ...brew])].join(":");
   }
   const network = require("./orca-tailscale.cjs").createClient({
