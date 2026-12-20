@@ -15,6 +15,29 @@ trap 'rm -r -- "$stage"' EXIT
 { git ls-files -z --cached; git ls-files -z --others --exclude-standard -- orca electron src; } |
   tar --null -T - -cf - | tar -C "$stage" -xf -
 cd "$stage"
+# Use the target workstation's signed Ubuntu repositories without installing
+# packages on the host. Keep tmux's libraries private to its own process.
+mkdir -p .orca-tools/{bin,lib,licenses}
+(
+  cd .orca-tools
+  packages=(openssh-client tmux libevent-core-2.1-7t64 libjemalloc2)
+  apt-get download "${packages[@]}"
+  for deb in *.deb; do dpkg-deb -x "$deb" pkg; done
+  for package in "${packages[@]}"; do
+    cp "pkg/usr/share/doc/$package/copyright" "licenses/$package"
+  done
+  cp pkg/usr/bin/ssh bin/
+  cp pkg/usr/bin/tmux lib/
+  cp -L pkg/usr/lib/x86_64-linux-gnu/{libevent_core-2.1.so.7,libjemalloc.so.2} lib/
+  cat >bin/tmux <<'EOF'
+#!/bin/sh
+lib=$(dirname "$(realpath "$0")")/../lib
+exec /lib64/ld-linux-x86-64.so.2 --library-path "$lib" "$lib/tmux" "$@"
+EOF
+  chmod 755 bin/tmux
+  bin/ssh -V
+  bin/tmux -V
+)
 npm ci --no-audit --no-fund
 ./orca/prepare-tailscale
 node scripts/build-plugin-runtime.cjs --platform linux --arch x64
@@ -30,6 +53,9 @@ node <<'JS'
 const fs = require("node:fs");
 const config = require("./electron-builder.json");
 config.extraResources.push({from: ".orca-tailscale", to: "orca-tailscale"});
+config.extraResources.push({
+  from: ".orca-tools", to: "orca-tools", filter: ["bin/**", "lib/**", "licenses/**"]
+});
 fs.writeFileSync("electron-builder.json", JSON.stringify(config));
 const file = "node_modules/app-builder-lib/out/targets/appimage/appImageUtil.js";
 const src = fs.readFileSync(file, "utf8");
@@ -49,5 +75,13 @@ TERMIX_REQUIRE_PLUGIN_RUNTIME=1 node_modules/.bin/electron-builder --linux AppIm
   -c.npmRebuild=false -c.productName="Termix4Agents" -c.appId=local.orca.preview \
   -c.linux.executableName=orca-preview -c.linux.desktop.entry.Name="Termix4Agents" \
   -c.appImage.artifactName=Termix-Preview-x86_64.AppImage
+# Check the actual image before replacing the previous preview.
+image=release/Termix-Preview-x86_64.AppImage
+unsquashfs -quiet -o "$("$image" --appimage-offset)" -d verify "$image" \
+  resources/orca-tools resources/orca-tailscale
+verify/resources/orca-tools/bin/ssh -V
+verify/resources/orca-tools/bin/tmux -V
+verify/resources/orca-tailscale/tailscale version
+verify/resources/orca-tailscale/tailscaled --version
 install -m 755 release/Termix-Preview-x86_64.AppImage "$root/release/"
 install -m 755 orca/recover "$root/release/termix-recover"

@@ -36,7 +36,9 @@ export function guarded(
     "-t",
     id,
     "#{==:" + format + "," + target + "}",
-    action + " -t '" + id + "'",
+    action === "attach-session"
+      ? `set-option -t '${id}' status on ; set-option -t '${id}' status-style default ; set-option -t '${id}' 'status-format[0]' ' ' ; attach-session -t '${id}'`
+      : `kill-session -t '${id}'`,
     "display-message -p stale",
   ];
 }
@@ -261,6 +263,10 @@ export async function create(ctx: PluginContext, input: Start) {
     input.directory,
     "/usr/bin/python3",
   );
+  if (result.code === 127)
+    throw Error(
+      "Cannot start a local session. Install tmux or use the bundled preview.",
+    );
   if (result.stderr.startsWith("Recovery failed:"))
     throw Error("Cannot prepare private session history");
   if (result.stderr.includes("duplicate session"))

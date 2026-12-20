@@ -29,7 +29,7 @@ type Platform = "darwin" | "win32" | "linux" | "other";
  * bar is drawn by the app instead: it takes the colors of the active theme
  * and keeps the window controls the system draws on top of it.
  */
-export function TitleBar() {
+export function TitleBar({ integrated = false }: { integrated?: boolean }) {
   const [platform, setPlatform] = useState<Platform | null>(null);
   const [visible, setVisible] = useState(false);
 
@@ -72,13 +72,23 @@ export function TitleBar() {
   useEffect(() => {
     if (!shown) return;
     const root = document.documentElement;
+    // The Hosts header and tabs share the native window controls' row.
+    if (integrated) {
+      const mac = platform === "darwin";
+      const inset = mac ? "--termix-controls-left" : "--termix-controls-right";
+      const width = mac ? MAC_TRAFFIC_LIGHTS_WIDTH : OVERLAY_CONTROLS_WIDTH;
+      root.style.setProperty(inset, width + "px");
+      return () => {
+        root.style.removeProperty(inset);
+      };
+    }
     root.style.setProperty("--termix-titlebar-height", `${TITLE_BAR_HEIGHT}px`);
     return () => {
       root.style.removeProperty("--termix-titlebar-height");
     };
-  }, [shown]);
+  }, [shown, integrated, platform]);
 
-  if (!shown) return null;
+  if (!shown || integrated) return null;
 
   const isMac = platform === "darwin";
   const hasOverlayControls = platform === "win32" || platform === "linux";

@@ -33,6 +33,7 @@ export function View({
   const [notice, report] = useState("");
   const [retry, reconnect] = useState(0);
   const live = useRef<Terminal | null>(null);
+  const retryingLocal = useRef(false);
   const [menu, setMenu] = useState<{
     x: number;
     y: number;
@@ -101,9 +102,14 @@ export function View({
         );
         if (disposed) return;
         if (data.error) throw Error(data.error);
-        if (data.result.some((s) => s.scope === scope && s.target === target)) {
+        if (
+          data.result.some(
+            (s) => s.host === host && s.scope === scope && s.target === target,
+          )
+        ) {
           reconnect((n) => n + 1);
-        } else report("Remote session changed or ended.");
+        } else
+          report("Session changed or ended. Select a session in the sidebar.");
       } catch (error) {
         if (disposed) return;
         report(String(error));
@@ -152,17 +158,21 @@ export function View({
         if (disposed) return;
         if (!url) throw Error("Desktop unavailable");
         socket = new WebSocket(url.url, url.protocols);
-        socket.onmessage = (e) => term.write(e.data);
+        socket.onmessage = (e) => {
+          retryingLocal.current = false;
+          term.write(e.data);
+        };
         socket.onclose = (e) => {
-          if (!disposed && host !== 0 && e.code !== 1008) {
-            report("Checking remote session…");
+          if (disposed) return;
+          // Check the host before reconnecting. A failed local attach with no
+          // terminal output must not keep spawning new clients.
+          if (e.code !== 1008 && (host !== 0 || !retryingLocal.current)) {
+            if (host === 0) retryingLocal.current = true;
+            report("Checking session…");
             timer = setTimeout(resume, 2500);
             return;
           }
-          if (!disposed)
-            report(
-              e.reason || "Detached. If the session ended, refresh Hosts.",
-            );
+          report(e.reason || "Detached. Select Reconnect to try again.");
         };
       })
       .catch(() => {
@@ -188,7 +198,14 @@ export function View({
           {notice && (
             <>
               <span role="status">{notice}</span>
-              <button onClick={() => reconnect(retry + 1)}>Reconnect</button>
+              <button
+                onClick={() => {
+                  retryingLocal.current = false;
+                  reconnect(retry + 1);
+                }}
+              >
+                Reconnect
+              </button>
             </>
           )}
         </div>

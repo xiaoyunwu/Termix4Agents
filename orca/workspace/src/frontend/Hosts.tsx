@@ -42,6 +42,7 @@ function Host({
   id,
   title,
   auto,
+  offline = false,
   onSession,
   onDelete,
   onNew,
@@ -50,6 +51,7 @@ function Host({
   id: HostId;
   title: string;
   auto?: boolean;
+  offline?: boolean;
   onNew?: () => void;
   revision?: number;
 }) {
@@ -61,16 +63,27 @@ function Host({
   const [expanded, toggle] = useState(local || !!auto || resume?.host === id);
   const [sessions, set] = useState<Session[]>([]);
   const [busy, lock] = useState(false);
+  const [unreachable, setUnreachable] = useState(false);
   const [notice, report] = useState("");
   const [checkpointError, warn] = useState("");
   const serial = useRef(0);
   const openedRecovery = useRef<string | undefined>(undefined);
+  function reportHostError(error: unknown) {
+    if (error instanceof Error && error.message === "tmux missing") {
+      set([]);
+      warn("");
+      report("");
+      return;
+    }
+    report(String(error));
+  }
   async function refresh() {
     const n = ++serial.current;
     try {
       const rows = unwrap(await api.get<Reply<Session[]>>("/sessions/" + id));
       if (serial.current === n) {
         set(rows);
+        setUnreachable(false);
         if (!local && resume?.host === id && !openedRecovery.current) {
           openedRecovery.current = resume.target;
           const match = rows.find(
@@ -110,26 +123,33 @@ function Host({
               }
             })
             .catch(() => warn("Checkpoint status unavailable"));
-        report(rows.length ? "" : "No sessions");
+        report("");
       }
       return rows;
     } catch (e) {
       if (serial.current === n) {
         set([]);
-        report(String(e));
+        setUnreachable(e instanceof Error && e.message === "Host offline");
+        reportHostError(e);
       }
-      return [];
+      return undefined;
     }
   }
   const poll = useEffectEvent(() => void refresh());
   useEffect(() => {
+    if (offline) {
+      set([]);
+      report("");
+      return;
+    }
     if (!expanded) return;
     poll();
     const timer = setInterval(() => poll(), 30000);
     return () => {
       clearInterval(timer);
+      serial.current++;
     };
-  }, [id, expanded, revision]);
+  }, [id, expanded, revision, offline]);
   function show(session: Session) {
     if (session.host === 0) localStorage.removeItem(lastView);
     else {
@@ -148,23 +168,31 @@ function Host({
     try {
       await fn();
     } catch (e) {
-      report(String(e));
+      reportHostError(e);
     } finally {
       lock(false);
     }
   }
-  const Chevron = expanded ? ChevronDown : ChevronRight;
+  const unavailable = offline || unreachable;
+  const visible = expanded && !unavailable;
+  const Chevron = visible ? ChevronDown : ChevronRight;
   return (
-    <section className="mb-2">
+    <li className={unavailable ? "mb-2 text-muted-foreground" : "mb-2"}>
       <div className="flex items-center gap-2 px-2">
         <button
-          className="flex flex-1 items-center gap-1 py-2 text-left font-medium"
+          className="flex min-w-0 flex-1 items-center gap-1 py-2 text-left font-medium"
+          disabled={unavailable}
+          aria-expanded={visible}
+          aria-label={unavailable ? title + " Offline" : undefined}
+          title={unavailable ? "Offline" : undefined}
           onClick={() => toggle(!expanded)}
         >
-          <Chevron size={15} />
-          {title}
+          <Chevron className="shrink-0" size={15} />
+          <span className="truncate" title={title}>
+            {title}
+          </span>
         </button>
-        {expanded && (
+        {visible && (
           <button
             aria-label={"Refresh " + title}
             onClick={() => void refresh()}
@@ -185,7 +213,7 @@ function Host({
           </button>
         )}
       </div>
-      {expanded && (
+      {visible && (
         <div className="pl-5 pr-2">
           {local && checkpointError && (
             <p role="alert" className="text-xs text-destructive">
@@ -227,15 +255,15 @@ function Host({
                 onClick={() =>
                   run(async () => {
                     const rows = await refresh();
+                    if (!rows) return;
                     const current = rows.find(
                       (r) => r.target === s.target && r.scope === s.scope,
                     );
                     if (current) show(current);
                     else
-                      report((old) =>
-                        old && old !== "No sessions"
-                          ? old
-                          : "Session changed or ended. List refreshed.",
+                      report(
+                        (old) =>
+                          old || "Session changed or ended. List refreshed.",
                       );
                   })
                 }
@@ -245,7 +273,7 @@ function Host({
               {local && (
                 <button
                   disabled={busy}
-                  className="termix-session-delete"
+                  className="termix-row-action"
                   aria-label={"Delete " + s.name}
                   onClick={() =>
                     run(async () => {
@@ -271,7 +299,7 @@ function Host({
           ))}
         </div>
       )}
-    </section>
+    </li>
   );
 }
 
@@ -451,11 +479,13 @@ export function NewSession({
 }
 
 export function Hosts({
+  hideHeading = false,
   onNew,
   revision,
   activeSession,
   ...actions
 }: SessionActions & {
+  hideHeading?: boolean;
   activeSession?: Session;
   onNew?: () => void;
   revision?: number;
@@ -499,39 +529,44 @@ export function Hosts({
   }, []);
   return (
     <div className="p-2 text-sm">
-      <h2 className="p-2 text-lg font-semibold">Hosts</h2>
-      <Host
-        {...actions}
-        id={0}
-        title="This computer"
-        onNew={onNew}
-        revision={revision}
-      />
-      {offline && <p role="status">Tailscale discovery unavailable</p>}
-      {peers.map((p) =>
-        p.online ? (
-          <Host {...actions} key={p.id} id={p.id} title={p.name} auto={p.own} />
-        ) : (
-          <p className="px-2 text-muted-foreground" key={p.id}>
-            {p.name} · Offline
-          </p>
-        ),
+      {!hideHeading && (
+        <h2 className="p-2 text-lg font-semibold">Termix4Agents</h2>
       )}
-      {hosts
-        .filter(
-          (h) =>
-            h.enableSsh &&
-            h.pluginSettings?.["orca-workspace"]?.enableOrca === true &&
-            Number(h.id) > 0,
-        )
-        .map((h) => (
+      {offline && <p role="status">Tailscale discovery unavailable</p>}
+      <ul aria-label="Hosts">
+        <Host
+          {...actions}
+          id={0}
+          title="This computer"
+          onNew={onNew}
+          revision={revision}
+        />
+        {peers.map((p) => (
           <Host
             {...actions}
-            key={h.id}
-            id={Number(h.id)}
-            title={h.name || h.ip}
+            key={p.id}
+            id={p.id}
+            title={p.name}
+            auto={p.own}
+            offline={!p.online}
           />
         ))}
+        {hosts
+          .filter(
+            (h) =>
+              h.enableSsh &&
+              h.pluginSettings?.["orca-workspace"]?.enableOrca === true &&
+              Number(h.id) > 0,
+          )
+          .map((h) => (
+            <Host
+              {...actions}
+              key={h.id}
+              id={Number(h.id)}
+              title={h.name || h.ip}
+            />
+          ))}
+      </ul>
     </div>
   );
 }
@@ -541,6 +576,6 @@ export function Workspace({ tab, isVisible }: TabProps) {
   return session ? (
     <View session={session} visible={isVisible} />
   ) : (
-    <p>Select a session in Hosts.</p>
+    <p>Select a session in the sidebar.</p>
   );
 }

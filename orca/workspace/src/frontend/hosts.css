@@ -1,7 +1,6 @@
 /* Reserve the button's space so long session names stay put on hover. */
 @media (hover: hover) and (pointer: fine) {
-  .termix-session-row:not(:hover):not(:has(:focus-visible))
-    .termix-session-delete {
+  .termix-session-row:not(:hover):not(:focus-within) .termix-row-action {
     opacity: 0;
     pointer-events: none;
   }

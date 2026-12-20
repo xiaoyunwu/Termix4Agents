@@ -46,7 +46,7 @@ export function Layout() {
   const selected = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     selected.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [shell?.tabs.activeId]);
+  }, [shell?.tabs.activeId, settings]);
   const Hosts = usePluginComponent("orca.hosts");
 
   const NewSession = usePluginComponent("orca.newSession");
@@ -92,11 +92,65 @@ export function Layout() {
     if (existing) void stage.close(existing.id);
   }
   return (
-    <div className="flex h-dvh w-screen bg-background text-foreground">
-      <aside className="flex w-64 flex-col border-r">
+    <div className="agents-workspace h-dvh w-screen bg-background text-foreground">
+      <header className="termix-titlebar agents-header bg-sidebar">
+        <h2 className="agents-hosts-heading flex items-center border-r text-lg font-semibold">
+          Termix4Agents
+        </h2>
+        {!settings && sessions.length > 0 && (
+          <nav
+            aria-label="Terminal sessions"
+            onMouseDown={(event) => {
+              if (event.button === 0) event.preventDefault();
+            }}
+            className="agents-tabs flex min-w-0 overflow-x-auto"
+          >
+            {sessions.map((tab) => {
+              const current = tab.id === active?.id;
+              const session = sessionOf(tab);
+              const label = session?.name || tab.label || "Terminal";
+              const host = String(tab.data?.hostTitle ?? "This computer");
+              const title = session?.host ? label + " · " + host : label;
+              return (
+                <div
+                  key={tab.id}
+                  className={
+                    "flex shrink-0 items-center border-r border-t-2 text-sm " +
+                    (current
+                      ? "border-t-primary bg-background text-foreground font-semibold"
+                      : "border-t-transparent text-muted-foreground hover:bg-muted")
+                  }
+                >
+                  <button
+                    ref={current ? selected : undefined}
+                    aria-current={current ? "page" : undefined}
+                    className="max-w-64 truncate pl-4 pr-2 py-2 text-left"
+                    title={title}
+                    onClick={() => stage.setActive(tab.id)}
+                  >
+                    {title}
+                  </button>
+                  <button
+                    className="mr-1 rounded p-1 hover:bg-accent hover:text-foreground"
+                    aria-label={"Close " + title}
+                    title="Detach session"
+                    onClick={() => void stage.close(tab.id)}
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
+                </div>
+              );
+            })}
+          </nav>
+        )}
+        {/* Electron draws its native controls over this end of the row. */}
+        <div className="agents-window-controls" aria-hidden="true" />
+      </header>
+      <aside className="flex min-h-0 flex-col border-r">
         <div className="min-h-0 flex-1 overflow-auto">
           {Hosts ? (
             <Hosts
+              hideHeading
               onNew={open}
               revision={revision}
               onSession={show}
@@ -121,59 +175,13 @@ export function Layout() {
           className="relative flex flex-col flex-1 min-h-0"
           style={{ visibility: settings ? "hidden" : "visible" }}
         >
-          {sessions.length > 0 && (
-            <nav
-              aria-label="Terminal sessions"
-              onMouseDown={(event) => {
-                if (event.button === 0) event.preventDefault();
-              }}
-              className="flex shrink-0 overflow-x-auto bg-muted/40 border-b"
-            >
-              {sessions.map((tab) => {
-                const current = tab.id === active?.id;
-                const session = sessionOf(tab);
-                const label = session?.name ?? tab.label;
-                const host = String(tab.data?.hostTitle ?? "This computer");
-                const title = session?.host ? label + " · " + host : label;
-                return (
-                  <div
-                    key={tab.id}
-                    className={
-                      "flex shrink-0 items-center border-r border-t-2 text-sm " +
-                      (current
-                        ? "border-t-primary bg-background text-foreground"
-                        : "border-t-transparent text-muted-foreground hover:bg-muted")
-                    }
-                  >
-                    <button
-                      ref={current ? selected : undefined}
-                      aria-current={current ? "page" : undefined}
-                      className="max-w-64 truncate pl-4 pr-2 py-2 text-left"
-                      title={title}
-                      onClick={() => stage.setActive(tab.id)}
-                    >
-                      {title}
-                    </button>
-                    <button
-                      className="mr-1 rounded p-1 hover:bg-accent hover:text-foreground"
-                      aria-label={"Close " + title}
-                      title="Detach session"
-                      onClick={() => void stage.close(tab.id)}
-                    >
-                      <X size={14} aria-hidden="true" />
-                    </button>
-                  </div>
-                );
-              })}
-            </nav>
-          )}
           <SurfaceScope kind="tab">
             <ShellConfirmCapture />
             <TabStage />
           </SurfaceScope>
           {!sessions.length && (
-            <div className="absolute inset-0 overflow-auto bg-background p-6">
-              Choose a session from Hosts
+            <div className="absolute inset-0 grid place-items-center overflow-auto bg-background p-6 text-sm text-muted-foreground">
+              Choose a session from the sidebar
             </div>
           )}
         </div>

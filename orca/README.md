@@ -24,7 +24,7 @@ ELECTRON_OVERRIDE_DIST_PATH="$runtime/electron" ./orca/run dev
 
 ## Linux x86-64 preview
 
-Run `./orca/package-preview` from a source checkout with the Rust toolchain, Go 1.27.5, Python 3 and Chrome sandbox helper installed. The build uses an isolated staging directory. It disables upstream update checks and protocol registration, and replaces electron-builder's automatic sandbox fallback with the root-owned helper at `/opt/google/chrome/chrome-sandbox`. This unsigned build targets this workstation and requires system tmux and /usr/bin/setpriv (util-linux). No builds are published.
+Run `./orca/package-preview` from a source checkout with the Rust toolchain, Go 1.27.5, Python 3 and Chrome sandbox helper installed. The build uses an isolated staging directory. It disables upstream update checks and protocol registration, and replaces electron-builder's automatic sandbox fallback with the root-owned helper at `/opt/google/chrome/chrome-sandbox`. This unsigned build targets this workstation and requires /usr/bin/setpriv (util-linux). Every Ubuntu preview bundles the OpenSSH client, tmux, the Tailscale CLI and the private Tailscale daemon. The build uses the configured Ubuntu APT repositories for SSH and tmux and requires `unsquashfs` to verify the packaged tools. No builds are published.
 
 Launch `./release/Termix-Preview-x86_64.AppImage`. Each service launch waits for you to click **Connect to Tailscale** before starting the private Tailscale client and opening the browser. Choose Google on the Tailscale page. Existing Google sessions can shorten that step. The app leaves the system VPN alone and stops its own client on exit. The embedded Termix profile starts automatically. Choose **This computer → +** to open the New session dialog. Enter a label and pick an agent or **None (raw tmux)**. Click **Home directory** to select a starting folder. New sessions default to raw tmux and the directory where you launched the preview. The selection changes the working directory for this session and leaves HOME unchanged.
 
@@ -42,7 +42,7 @@ Select a session once. Restarting Termix with that remote view open resumes the 
 
 ## Local recovery
 
-The Linux preview requires tmux and `/usr/bin/python3`. It checks the local default server after Tailscale sign-in and updates the checkpoint whenever Termix creates or deletes a session. A transition from a live inventory to an empty one triggers a server check. Idle polling does not rewrite the checkpoint. Run `./orca/recover save` to capture later changes made directly in tmux. Existing sessions receive a random tmux user option named `@termix-recovery-id`. An app crash leaves the original processes in tmux. Reopen a session in Hosts to reattach.
+The Linux preview uses bundled tmux and requires `/usr/bin/python3`. It checks the local default server after Tailscale sign-in and updates the checkpoint whenever Termix creates or deletes a session. A transition from a live inventory to an empty one triggers a server check. Idle polling does not rewrite the checkpoint. Run `./orca/recover save` to capture later changes made directly in tmux. Existing sessions receive a random tmux user option named `@termix-recovery-id`. An app crash leaves the original processes in tmux. Reopen a session in Hosts to reattach.
 
 After a machine crash, open Termix or run the standalone helper. When the server is down, the helper starts it by recreating saved sessions as login shells. A missing directory falls back to home. No checkpoint means no new session. This does not install a boot service.
 

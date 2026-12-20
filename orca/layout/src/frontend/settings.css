@@ -1,3 +1,30 @@
+.agents-workspace {
+  --agents-sidebar-width: 16rem;
+  display: grid;
+  grid-template-columns: var(--agents-sidebar-width) minmax(0, 1fr);
+  grid-template-rows: 40px minmax(0, 1fr);
+}
+.agents-header {
+  grid-column: 1 / -1;
+  border-bottom: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: var(--agents-sidebar-width) minmax(0, 1fr) var(
+      --termix-controls-right,
+      0px
+    );
+}
+.agents-hosts-heading {
+  padding-left: calc(16px + var(--termix-controls-left, 0px));
+}
+.agents-window-controls {
+  grid-column: 3;
+}
+.agents-tabs {
+  scrollbar-width: none;
+}
+.agents-tabs > div {
+  -webkit-app-region: no-drag;
+}
 .agents-profile {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) auto;

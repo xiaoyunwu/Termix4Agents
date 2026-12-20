@@ -17,13 +17,8 @@ export function clipboardShortcut(
     if (key === "insert" && ctrlKey !== shiftKey)
       return ctrlKey ? "copy" : "paste";
     if (!ctrlKey) return;
-    // Leave Ctrl+C and Ctrl+V to the shell on Unix. Windows Terminal
-    // also sends Ctrl+C to the foreground process without a selection.
-    if (
-      !shiftKey &&
-      (!platform.startsWith("Win") || (key === "c" && !selected))
-    )
-      return;
+    // Preserve the shell interrupt when there is nothing to copy.
+    if (!shiftKey && key === "c" && !selected) return;
   }
   if (key === "c") return "copy";
   if (key === "v") return "paste";

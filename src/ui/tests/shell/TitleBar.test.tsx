@@ -50,6 +50,30 @@ describe("TitleBar", () => {
     await waitFor(() => expect(heightVar()).toBe("40px"));
   });
 
+  it.each([
+    ["linux", "--termix-controls-right", "140px"],
+    ["darwin", "--termix-controls-left", "78px"],
+  ])(
+    "shares the Hosts row with %s window controls",
+    async (platform, inset, width) => {
+      const { api, emit } = installBridge();
+      api.getPlatform.mockResolvedValue(platform);
+      const { container, rerender } = render(<TitleBar integrated />);
+      const value = () =>
+        document.documentElement.style.getPropertyValue(inset);
+      await waitFor(() => expect(value()).toBe(width));
+      expect(container.firstChild).toBeNull();
+      expect(heightVar()).toBe("");
+      act(() => emit(false));
+      expect(value()).toBe("");
+      act(() => emit(true));
+      expect(value()).toBe(width);
+      rerender(<TitleBar />);
+      expect(value()).toBe("");
+      expect(heightVar()).toBe("40px");
+    },
+  );
+
   it("stays hidden in windows without the app-drawn bar", async () => {
     const { api } = installBridge({ visible: false });
     const { container } = render(<TitleBar />);

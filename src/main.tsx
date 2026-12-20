@@ -548,7 +548,7 @@ function App() {
 
   return (
     <>
-      <TitleBar />
+      <TitleBar integrated={showApp && import.meta.env.VITE_ORCA === "true"} />
 
       {isTransitioning && (
         <div

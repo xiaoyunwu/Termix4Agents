@@ -150,7 +150,8 @@ export function localTmuxCommand(target: string) {
       "-t",
       id,
       "#{==:#{uid}/#{pid}/#{start_time}/#{session_id}," + target + "}",
-      `attach-session -t '${id}'`,
+      // Keep one blank row on the session that passed the identity check.
+      `set-option -t '${id}' status on ; set-option -t '${id}' status-style default ; set-option -t '${id}' 'status-format[0]' ' ' ; attach-session -t '${id}'`,
       "display-message -p stale",
     ],
   };

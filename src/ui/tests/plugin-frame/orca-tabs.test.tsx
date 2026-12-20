@@ -53,6 +53,20 @@ it("focuses only an exact session and closes the selected tab independently", ()
   HTMLElement.prototype.scrollIntoView = vi.fn();
   try {
     render(<Layout />);
+    const heading = screen.getByRole("heading", { name: "Termix4Agents" });
+    const header = screen.getByRole("banner");
+    expect(header.classList.contains("termix-titlebar")).toBe(true);
+    expect(header.contains(heading)).toBe(true);
+    const titles = screen.getByRole("navigation", {
+      name: "Terminal sessions",
+    });
+    expect(titles.parentElement).toBe(header);
+    expect(titles.querySelector('[aria-current="page"]')?.textContent).toBe(
+      "Build · Laptop",
+    );
+    expect(
+      header.lastElementChild?.classList.contains("agents-window-controls"),
+    ).toBe(true);
     const click = (name: string) =>
       fireEvent.click(screen.getByRole("button", { name }));
     click("Local");

@@ -2,6 +2,7 @@
 import json
 import os
 import runpy
+import shutil
 from unittest.mock import patch
 from pathlib import Path
 import subprocess
@@ -39,6 +40,15 @@ class Recovery(unittest.TestCase):
                 return
             time.sleep(.05)
         self.fail("Bash history did not reach the expected state")
+
+    @unittest.skipUnless(os.uname().sysname == "Linux", "macOS adds Homebrew to PATH")
+    def test_missing_tmux_is_not_a_history_error(self):
+        with patch.dict(self.env, PATH=str(self.home)):
+            result = self.run_cmd(SCRIPT, "new", "-L", "default", "new-session",
+                                  "-d", "-s", "Job", check=False)
+        self.assertEqual(result.returncode, 127)
+        self.assertIn("tmux not found", result.stderr)
+        self.assertFalse(list((self.home / ".termix-orca").glob("history*/*")))
 
     def test_mac_process_identity(self):
         marker = runpy.run_path(str(SCRIPT))["server_marker"]
@@ -244,9 +254,10 @@ class Recovery(unittest.TestCase):
 case " $* " in
   *" split-window "*) exit 1 ;;
 esac
-exec /usr/bin/tmux "$@"
+exec "$REAL_TMUX" "$@"
 """)
         fake.chmod(0o700)
+        self.env["REAL_TMUX"] = shutil.which("tmux")
         self.env["PATH"] = str(self.home) + ":" + self.env["PATH"]
         result = self.recover("check")
         self.assertEqual((result["created"], len(result["warnings"])), (1, 1), result)

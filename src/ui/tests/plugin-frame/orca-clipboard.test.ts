@@ -12,8 +12,9 @@ describe("terminal clipboard", () => {
   it.each([
     ["Linux", "C", ctrlShift, true, "copy"],
     ["Linux", "V", ctrlShift, false, "paste"],
-    ["Linux", "c", ctrl, true, undefined],
-    ["Linux", "v", ctrl, false, undefined],
+    ["Linux", "c", ctrl, true, "copy"],
+    ["Linux", "c", ctrl, false, undefined],
+    ["Linux", "v", ctrl, false, "paste"],
     ["Linux", "Insert", ctrl, true, "copy"],
     ["Linux", "Insert", { shiftKey: true }, false, "paste"],
     ["Linux", "v", { ...ctrlShift, altKey: true }, false, undefined],

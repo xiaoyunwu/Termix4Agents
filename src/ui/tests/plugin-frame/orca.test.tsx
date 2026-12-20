@@ -77,7 +77,7 @@ describe("Orca workspace", () => {
     expect(await screen.findByText("Fix")).toBeTruthy();
     expect(screen.queryByText("Excluded")).toBeNull();
     fireEvent.click(screen.getByText("Linux"));
-    const section = (await screen.findByText("Other")).closest("section")!;
+    const section = (await screen.findByText("Other")).closest("li")!;
     expect(
       within(section).queryByLabelText(/New session|Delete|Restore/),
     ).toBeNull();
@@ -137,6 +137,70 @@ describe("Orca workspace", () => {
     fireEvent.click(screen.getByLabelText("Refresh This computer"));
     await screen.findByText("Recovered");
     expect(openTab).toHaveBeenCalledOnce();
+  });
+  it("keeps host and session rows free of copy buttons", async () => {
+    get.mockImplementation(async (path) => ({
+      data: {
+        result:
+          path === "/sessions/0"
+            ? [{ host: 0, name: "Fix login", target: "one" }]
+            : [],
+      },
+    }));
+    render(<Hosts />);
+    await screen.findByRole("button", { name: "Fix login" });
+    expect(screen.queryByRole("button", { name: /copy/i })).toBeNull();
+    expect(screen.getByLabelText("Delete Fix login")).toBeTruthy();
+  });
+  it("clears stale sessions silently when tmux is missing and keeps other errors visible", async () => {
+    get.mockImplementation(async (path) => ({
+      data: {
+        result:
+          path === "/sessions/7"
+            ? [{ host: 7, target: "one", scope: "remote", name: "Work" }]
+            : [],
+      },
+    }));
+    render(<Hosts />);
+    fireEvent.click(screen.getByText("Linux"));
+    const work = await screen.findByText("Work");
+    get.mockResolvedValueOnce({ data: { error: "tmux missing" } });
+    fireEvent.click(work);
+    await waitFor(() => expect(screen.queryByText("Work")).toBeNull());
+    expect(
+      screen.queryByText(/tmux missing|No sessions|Session changed/i),
+    ).toBeNull();
+    get.mockResolvedValueOnce({ data: { error: "SSH denied" } });
+    fireEvent.click(screen.getByLabelText("Refresh Linux"));
+    await screen.findByText(/SSH denied/);
+  });
+  it("keeps empty and offline hosts in the same list", async () => {
+    const peers = [
+      { id: "ts-one", name: "Laptop", online: true, own: true },
+      { id: "ts-two", name: "Desktop", online: false, own: true },
+    ];
+    get.mockImplementation(async (path) => ({
+      data:
+        path === "/sessions/7"
+          ? { error: "Host offline" }
+          : { result: path === "/peers" ? peers : [] },
+    }));
+    render(<Hosts hideHeading />);
+    expect(screen.queryByRole("heading", { name: "Termix4Agents" })).toBeNull();
+    const list = within(screen.getByRole("list", { name: "Hosts" }));
+    await list.findByRole("button", { name: "Laptop" });
+    const rows = list.getAllByRole("listitem");
+    expect(rows).toHaveLength(4);
+    expect(within(rows[1]).queryByText("No sessions")).toBeNull();
+    const desktop = within(rows[2]).getByRole("button", {
+      name: /Desktop Offline/,
+    });
+    expect(desktop.hasAttribute("disabled")).toBe(true);
+    expect(rows[2].classList.contains("text-muted-foreground")).toBe(true);
+    expect(get).not.toHaveBeenCalledWith("/sessions/ts-two");
+    fireEvent.click(list.getByText("Linux"));
+    await list.findByRole("button", { name: /Linux Offline/ });
+    expect(list.queryByText(/Error: Host offline/)).toBeNull();
   });
   it("discovers owned peers and only resumes the exact previous session", async () => {
     openTab.mockClear();

@@ -324,7 +324,12 @@ def new_session(args):
         args.extend(["--", "/bin/bash", "-l"])
     cmd = ["tmux", *args[:3], *history_args(key), *args[3:],
            ";", "set-option", "-t", "=" + label + ":", TAG, key]
-    result = subprocess.run(cmd, capture_output=True)
+    try:
+        result = subprocess.run(cmd, capture_output=True)
+    except FileNotFoundError:
+        forget_history(key)
+        print("Cannot start session: tmux not found", file=sys.stderr)
+        return 127
     if result.returncode and not result.stdout:
         forget_history(key)
     sys.stdout.buffer.write(result.stdout)

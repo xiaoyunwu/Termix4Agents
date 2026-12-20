@@ -666,6 +666,16 @@ const preview = app.isPackaged
   : process.env.VITE_ORCA === "true";
 const windowTitle = preview ? "Termix4Agents" : "Termix";
 if (preview) {
+  if (process.platform === "linux" && app.isPackaged) {
+    // Desktop launches may omit user-installed CLIs such as Codex.
+    const paths = [
+      path.join(process.resourcesPath, "orca-tools/bin"),
+      ...(process.env.PATH || "/usr/bin:/bin").split(":"),
+      path.join(app.getPath("home"), ".local/bin"),
+      path.join(process.resourcesPath, "orca-tailscale"),
+    ];
+    process.env.PATH = [...new Set(paths)].join(":");
+  }
   if (process.platform === "darwin") {
     // Finder launches do not inherit the login shell's Homebrew paths.
     const paths = (process.env.PATH || "/usr/bin:/bin:/usr/sbin:/sbin").split(
@@ -1675,7 +1685,8 @@ function createWindow() {
           titleBarOverlay: {
             color: "#0f0f14",
             symbolColor: "#e6e6ea",
-            height: TITLE_BAR_HEIGHT,
+            // Leave the last pixel of the shared header for its divider.
+            height: preview ? TITLE_BAR_HEIGHT - 1 : TITLE_BAR_HEIGHT,
           },
         }),
     icon: path.join(

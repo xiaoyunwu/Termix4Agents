@@ -329,9 +329,12 @@ esac
   const project = await create(ctx, { ...start, label: "Project", directory });
   const raw = await create(ctx, { agent: null, label: "Shell", directory });
   for (const label of ["Project", "Shell"]) {
-    assert.equal(
-      tmux(local, "display", "-pt", label + ":", "#{pane_current_path}"),
-      directory,
+    // tmux can report the server's cwd until the new pane finishes chdir.
+    await until(
+      () =>
+        tmux(local, "display", "-pt", label + ":", "#{pane_current_path}") ===
+        directory,
+      label + " did not enter the selected directory",
     );
   }
   await remove(ctx, project);
@@ -361,11 +364,21 @@ esac
     "blank instruction passed an argument",
   );
   blank.close();
+  function assertBlankStatus(dir: string, name: string) {
+    const option = (key: string) =>
+      tmux(dir, "show-options", "-v", "-t", "=" + name + ":", key);
+    assert.equal(option("status"), "on");
+    assert.equal(option("status-format[0]"), "");
+    assert.equal(option("status-style"), "default");
+  }
+  tmux(local, "set-option", "-t", "=" + a.name + ":", "status", "off");
   const first = await open(a);
   await until(
     () => first.data.includes("marker:1:" + start.instruction),
     "literal local marker missing " + first.data,
   );
+  assertBlankStatus(local, a.name);
+  assert.equal(tmux(local, "show-options", "-gv", "status"), "on");
   first.input();
   await until(() => first.data.includes("counter=1"), "local input");
   first.close();
@@ -379,6 +392,7 @@ esac
     () => remote.data.includes("marker:1:remote"),
     "remote marker missing",
   );
+  assertBlankStatus(peer, r.name);
   assert(!remote.data.includes("literal"));
   remote.input();
   await until(() => remote.data.includes("counter=1"), "remote input");
