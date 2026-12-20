@@ -27,7 +27,13 @@ function previous(): Session | undefined {
     return undefined;
   }
 }
-type Peer = { id: `ts-${string}`; name: string; online: boolean; own: boolean };
+type Peer = {
+  id: `ts-${string}`;
+  name: string;
+  online: boolean;
+  own: boolean;
+  username: string;
+};
 type Reply<T> = { result: T; error?: string };
 function unwrap<T>({ data }: { data: Reply<T> }) {
   if (data.error) throw Error(data.error);
@@ -42,6 +48,8 @@ function Host({
   id,
   title,
   auto,
+  username,
+  onUsername,
   offline = false,
   onSession,
   onDelete,
@@ -51,6 +59,8 @@ function Host({
   id: HostId;
   title: string;
   auto?: boolean;
+  username?: string;
+  onUsername?: (value: string) => void;
   offline?: boolean;
   onNew?: () => void;
   revision?: number;
@@ -59,6 +69,8 @@ function Host({
   const api = usePluginApi(),
     tabs = useTabs(),
     confirm = useConfirm();
+  const [draft, edit] = useState<string>();
+  const [localUser, setLocalUser] = useState("");
   const [resume] = useState(previous);
   const [expanded, toggle] = useState(local || !!auto || resume?.host === id);
   const [sessions, set] = useState<Session[]>([]);
@@ -69,7 +81,19 @@ function Host({
   const serial = useRef(0);
   const openedRecovery = useRef<string | undefined>(undefined);
   function reportHostError(error: unknown) {
-    if (error instanceof Error && error.message === "tmux missing") {
+    if (username && error instanceof Error && error.message === "SSH denied") {
+      report(
+        "SSH denied for " +
+          username +
+          ". Check the username or Tailscale SSH policy.",
+      );
+      return;
+    }
+    if (
+      !username &&
+      error instanceof Error &&
+      error.message === "tmux missing"
+    ) {
       set([]);
       warn("");
       report("");
@@ -135,6 +159,20 @@ function Host({
       return undefined;
     }
   }
+  const readLocalUser = useEffectEvent(async (signal: AbortSignal) => {
+    try {
+      const name = unwrap(await api.get<Reply<string>>("/local/username"));
+      if (!signal.aborted && typeof name === "string") setLocalUser(name);
+    } catch {
+      // Older desktop builds do not provide a local account label.
+    }
+  });
+  useEffect(() => {
+    if (!local) return;
+    const ctrl = new AbortController();
+    void readLocalUser(ctrl.signal);
+    return () => ctrl.abort();
+  }, [local]);
   const poll = useEffectEvent(() => void refresh());
   useEffect(() => {
     if (offline) {
@@ -149,7 +187,7 @@ function Host({
       clearInterval(timer);
       serial.current++;
     };
-  }, [id, expanded, revision, offline]);
+  }, [id, expanded, revision, offline, username]);
   function show(session: Session) {
     if (session.host === 0) localStorage.removeItem(lastView);
     else {
@@ -173,7 +211,7 @@ function Host({
       lock(false);
     }
   }
-  const unavailable = offline || unreachable;
+  const unavailable = offline || (unreachable && typeof id !== "string");
   const visible = expanded && !unavailable;
   const Chevron = visible ? ChevronDown : ChevronRight;
   return (
@@ -192,6 +230,24 @@ function Host({
             {title}
           </span>
         </button>
+        {local && localUser && (
+          <span
+            title={localUser}
+            className="max-w-[40%] truncate text-xs text-muted-foreground"
+          >
+            {localUser}
+          </span>
+        )}
+        {username && (
+          <button
+            className="max-w-[40%] truncate text-xs text-muted-foreground hover:underline"
+            aria-label={"SSH username for " + title}
+            title={"Edit SSH username (" + username + ")"}
+            onClick={() => edit(username)}
+          >
+            {username}
+          </button>
+        )}
         {visible && (
           <button
             aria-label={"Refresh " + title}
@@ -213,6 +269,52 @@ function Host({
           </button>
         )}
       </div>
+      {draft !== undefined && (
+        <form
+          className="px-3 pb-2 text-xs"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(async () => {
+              const value = unwrap(
+                await api.post<Reply<string>>("/peers/" + id + "/username", {
+                  username: draft.trim(),
+                }),
+              );
+              edit(undefined);
+              toggle(true);
+              if (value !== username) {
+                serial.current++;
+                set([]);
+                report("");
+                onUsername?.(value);
+              } else if (expanded && !offline) await refresh();
+            });
+          }}
+        >
+          <label>
+            SSH username
+            <input
+              autoFocus
+              value={draft}
+              onChange={(e) => edit(e.target.value)}
+              maxLength={64}
+              pattern="[a-zA-Z0-9_][a-zA-Z0-9_.\-]{0,62}[$]?"
+              placeholder="Automatic"
+              className="my-1 w-full rounded border bg-background p-2"
+            />
+          </label>
+          <div className="flex gap-3">
+            <button type="button" onClick={() => edit("")}>
+              Use automatic
+            </button>
+            <button type="button" onClick={() => edit(undefined)}>
+              Cancel
+            </button>
+            <button disabled={busy}>Save</button>
+          </div>
+          {!visible && notice && <p role="alert">{notice}</p>}
+        </form>
+      )}
       {visible && (
         <div className="pl-5 pr-2">
           {local && checkpointError && (
@@ -548,6 +650,14 @@ export function Hosts({
             id={p.id}
             title={p.name}
             auto={p.own}
+            username={p.username}
+            onUsername={(username) =>
+              setPeers((rows) =>
+                rows.map((row) =>
+                  row.id === p.id ? { ...row, username } : row,
+                ),
+              )
+            }
             offline={!p.online}
           />
         ))}

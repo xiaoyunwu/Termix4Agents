@@ -2,6 +2,7 @@
 # Build the upstream SSH server with the userspace forwarding fallback disabled.
 set -euo pipefail
 version=$1
+here=$(cd "$(dirname "$0")" && pwd)
 out=$(python3 -c 'import os,sys;print(os.path.abspath(sys.argv[1]))' "$2")
 temp=$(mktemp -d)
 trap 'rm -r -- "$temp"' EXIT
@@ -34,6 +35,7 @@ print(root)
 PY
 )
 cd "$sourceDir"
+cp "$here/tailscale/username.go" cmd/tailscaled/termix_username.go
 if [[ ${GOOS:-$(go env GOOS)} == darwin ]]; then
   go build -trimpath -mod=readonly -ldflags="-s -w -X tailscale.com/version.shortStamp=$version" -o "$(dirname "$out")/tailscale" ./cmd/tailscale
 else

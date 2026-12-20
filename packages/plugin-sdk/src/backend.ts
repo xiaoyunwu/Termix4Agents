@@ -3039,10 +3039,18 @@ export interface PluginLocalResponse {
 }
 
 export interface PluginDesktopLocal {
-  /** Linux desktop preview only. Tailscale SSH uses the signed-in device. */
+  /** Desktop preview only. Tailscale SSH uses the signed-in device. */
+  localUsername?: () => Promise<string>;
   tailscalePeers?: () => Promise<
-    Array<{ id: string; name: string; online: boolean; own: boolean }>
+    Array<{
+      id: string;
+      name: string;
+      online: boolean;
+      own: boolean;
+      username: string;
+    }>
   >;
+  tailscaleSetUsername?: (id: string, username: string) => Promise<string>;
   tailscaleList?: (
     id: string,
     verify?: boolean,

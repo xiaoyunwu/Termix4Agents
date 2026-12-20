@@ -202,6 +202,54 @@ describe("Orca workspace", () => {
     await list.findByRole("button", { name: /Linux Offline/ });
     expect(list.queryByText(/Error: Host offline/)).toBeNull();
   });
+  it("shows the local OS account immediately before refresh", async () => {
+    get.mockImplementation(async (path) => ({
+      data: { result: path === "/local/username" ? "local-user" : [] },
+    }));
+    render(<Hosts />);
+    const label = await screen.findByText("local-user");
+    expect(label.nextElementSibling).toBe(
+      screen.getByLabelText("Refresh This computer"),
+    );
+    expect(label.closest("button")).toBeNull();
+  });
+  it("edits the SSH username and reloads a denied peer", async () => {
+    let denied = true;
+    get.mockImplementation(async (path) => ({
+      data:
+        path === "/peers"
+          ? {
+              result: [
+                {
+                  id: "ts-one",
+                  name: "Laptop",
+                  username: "old",
+                  online: true,
+                  own: true,
+                },
+              ],
+            }
+          : path === "/sessions/ts-one" && denied
+            ? { error: "SSH denied" }
+            : { result: [] },
+    }));
+    post.mockImplementationOnce(async () => {
+      denied = false;
+      return { data: { result: "other" } };
+    });
+    render(<Hosts />);
+    await screen.findByText(/SSH denied for old/);
+    fireEvent.click(screen.getByLabelText("SSH username for Laptop"));
+    fireEvent.change(screen.getByLabelText("SSH username"), {
+      target: { value: "other" },
+    });
+    fireEvent.click(screen.getByText("Save"));
+    await screen.findByText("other");
+    expect(post).toHaveBeenCalledWith("/peers/ts-one/username", {
+      username: "other",
+    });
+    expect(screen.queryByText(/SSH denied/)).toBeNull();
+  });
   it("discovers owned peers and only resumes the exact previous session", async () => {
     openTab.mockClear();
     const remote = {

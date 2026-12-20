@@ -35,6 +35,8 @@ import type {
 
 import {
   peers,
+  setPeerUsername,
+  localUsername,
   listPeer,
   attachPeer,
 } from "../../src/backend/plugins/desktop-local/tailscale.ts";
@@ -71,7 +73,7 @@ const pub = Buffer.from(key.public.split(" ")[1], "base64");
 const password = randomUUID();
 const allowed = new Set([remoteList]);
 import { userInfo } from "node:os";
-const requireUser = userInfo().username;
+let requireUser = userInfo().username;
 const server = new ssh.Server({ hostKeys: [hostKey] }, (client) => {
   client.on("error", () => {});
   client.on("authentication", (auth) => {
@@ -411,14 +413,22 @@ esac
   // Route a private CLI fixture into the real loopback SSH server.
   process.env.TERMIX_PREVIEW_CLI = root + "/test-cli";
   process.env.ELECTRON_USER_DATA = root;
-  const fixture = (sshKey: string, os = "linux") =>
+  assert.equal(await localUsername(), userInfo().username);
+  assert.equal(
+    readFileSync(root + "/tailscale/ssh-users/local-" + userInfo().uid, "utf8"),
+    userInfo().username,
+  );
+  const fixture = (sshKey: string, os = "linux", owner = 1, api = true) =>
     writeFileSync(
       root + "/test-cli",
       `#!/usr/bin/python3 -I
 import os,socket,sys
 if sys.argv[1]!="--socket=${root}/tailscale/daemon.sock":sys.exit(1)
 if sys.argv[2]=="status":
- print('${JSON.stringify({ BackendState: "Running", Self: { ID: "self", Online: true, UserID: 1 }, Peer: { linux: { ID: "abc", OS: os, HostName: "Test", Online: true, UserID: 1, sshHostKeys: [sshKey.trim()], TailscaleIPs: ["100.64.0.1"] }, other: { OS: "linux" } } })}')
+ print('${JSON.stringify({ BackendState: "Running", Self: { ID: "self", Online: true, UserID: 1 }, Peer: { linux: { ID: "abc", OS: os, HostName: "Test", Online: true, UserID: owner, PeerAPIURL: api ? ["http://100.64.0.1:5678"] : [], sshHostKeys: [sshKey.trim()], TailscaleIPs: ["100.64.0.1"] }, other: { OS: "linux" } } })}')
+elif sys.argv[2:]==["nc","100.64.0.1","5678"]:
+ assert sys.stdin.readline().startswith("GET /v0/termix-username HTTP/1.0")
+ sys.stdout.write("HTTP/1.0 204 No Content\\r\\nX-Termix-Username: remoteuser\\r\\n\\r\\n")
 elif sys.argv[2:]==["nc","100.64.0.1","22"]:
  import select
  s=socket.create_connection(("127.0.0.1",${host.port}))
@@ -433,9 +443,23 @@ elif sys.argv[2:]==["nc","100.64.0.1","22"]:
     );
   fixture(key.public);
   assert.deepEqual(await peers(), [
-    { id: "ts-abc", name: "Test", online: true, own: true },
+    {
+      id: "ts-abc",
+      name: "Test",
+      online: true,
+      own: true,
+      username: "remoteuser",
+    },
   ]);
-  fixture(key.public, "macOS");
+  fixture(key.public, "linux", 2);
+  assert.equal((await peers())[0]?.username, userInfo().username);
+  fixture(key.public, "macOS", 1, false);
+  assert.equal((await peers())[0]?.username, "remoteuser");
+  await assert.rejects(setPeerUsername("ts-abc", "bad name"), /Invalid/);
+  await assert.rejects(setPeerUsername("ts-unknown", "someone"), /Unknown/);
+  requireUser = "anotheruser";
+  assert.equal(await setPeerUsername("ts-abc", requireUser), requireUser);
+  assert.equal((await peers())[0]?.username, requireUser);
   assert.equal((await peers())[0]?.id, "ts-abc");
   const remoteInventory = await listPeer("ts-abc");
   assert(remoteInventory.stdout.includes(r.target));
@@ -448,6 +472,9 @@ elif sys.argv[2:]==["nc","100.64.0.1","22"]:
     "Tailscale SSH reattach",
   );
   tunnel.kill();
+  assert.equal(await setPeerUsername("ts-abc", ""), "remoteuser");
+  await assert.rejects(attachPeer(selected, r.target), /changed/);
+  await setPeerUsername("ts-abc", requireUser);
   fixture(ssh.utils.generateKeyPairSync("ed25519").public);
   await assert.rejects(attachPeer(selected, r.target), /changed/);
   await assert.rejects(listPeer("ts-abc"), /host key changed/i);

@@ -18,7 +18,13 @@ import { spawnLocalPty } from "./desktop-local/local-pty.js";
 import { answeredSync } from "./api1-sync.js";
 
 import { onParentMessage } from "../utils/parent-channel.js";
-import { peers, listPeer, attachPeer } from "./desktop-local/tailscale.js";
+import {
+  peers,
+  listPeer,
+  attachPeer,
+  setPeerUsername,
+  localUsername,
+} from "./desktop-local/tailscale.js";
 
 let authenticated = false;
 if (process.env.TERMIX_PREVIEW_CLI && isEmbedded()) {
@@ -157,9 +163,21 @@ export function createPluginDesktopLocal(deps: Deps): PluginDesktopLocal {
 
     ...(preview
       ? {
+          localUsername: async () => {
+            await guard("local_username", "read the local OS username");
+            return localUsername();
+          },
           tailscalePeers: async () => {
             await guard("tailscale_peers", "listed Tailscale SSH computers");
             return peers();
+          },
+          tailscaleSetUsername: async (id: string, username: string) => {
+            await guard(
+              "tailscale_username",
+              "updated the SSH username for a Tailscale peer",
+              true,
+            );
+            return setPeerUsername(id, username);
           },
           tailscaleList: async (id: string, verify?: boolean) => {
             await guard("tailscale_list", "listed remote tmux sessions");

@@ -189,6 +189,10 @@ export function activate(ctx: PluginContext) {
     };
   }
   router.get(
+    "/local/username",
+    handle(async () => ctx.desktop.local.localUsername?.() ?? ""),
+  );
+  router.get(
     "/peers",
     handle(async () => ctx.desktop.local.tailscalePeers?.() ?? []),
   );
@@ -197,6 +201,17 @@ export function activate(ctx: PluginContext) {
     handle((req) => {
       const id = String(req.params.id);
       return sessions(id.startsWith("ts-") ? (id as HostId) : Number(id));
+    }),
+  );
+  router.post(
+    "/peers/:id/username",
+    handle(async (req) => {
+      if (!ctx.desktop.local.tailscaleSetUsername)
+        throw Error("Tailscale unavailable");
+      return ctx.desktop.local.tailscaleSetUsername(
+        String(req.params.id),
+        req.body?.username,
+      );
     }),
   );
   router.post(

@@ -46,7 +46,7 @@ export function guarded(
 // Only fixed tmux arguments and checked decimal IDs cross the SSH shell.
 function remote(args: string[]) {
   return (
-    'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin" LC_ALL=C exec tmux ' +
+    'ts_exe=$(readlink "/proc/$PPID/exe" 2>/dev/null || :); case "$ts_exe" in */resources/orca-tailscale/tailscaled) PATH="${ts_exe%/orca-tailscale/tailscaled}/orca-tools/bin:$PATH";; esac; PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" LC_ALL=C exec tmux ' +
     args.map((a) => "'" + a.replaceAll("'", "'\\''") + "'").join(" ")
   );
 }

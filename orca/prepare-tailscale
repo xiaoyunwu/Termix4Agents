@@ -9,16 +9,16 @@ version=1.106.6
 dest=.orca-tailscale
 if [[ $(uname) == Darwin ]]; then
   arch=$(go env GOARCH)
-  marker="$dest/$version-darwin-$arch-ssh-only"
+  marker="$dest/$version-darwin-$arch-ssh-owner-v1"
   if [[ -x $dest/tailscaled && -x $dest/tailscale && -f $marker ]]; then exit 0; fi
   mkdir -p "$dest"
-  rm -f "$dest"/*-ssh-only
+  rm -f "$dest"/*-ssh-owner-v1
   ./orca/build-tailscaled "$version" "$dest/tailscaled"
   cp "$(go env GOPATH)/pkg/mod/tailscale.com@v$version/LICENSE" "$dest/"
   touch "$marker"
   exit
 fi
-if [[ -x $dest/tailscaled && -x $dest/tailscale && -f $dest/$version-ssh-only ]]; then exit 0; fi
+if [[ -x $dest/tailscaled && -x $dest/tailscale && -f $dest/$version-ssh-owner-v1 ]]; then exit 0; fi
 temp=$(mktemp -d)
 trap 'rm -r -- "$temp"' EXIT
 curl --retry 3 -fsSL "https://pkgs.tailscale.com/stable/tailscale_${version}_amd64.tgz" -o "$temp/client.tgz"
@@ -29,4 +29,4 @@ mkdir -p "$dest"
 tar -xzf "$temp/client.tgz" --strip-components=1 -C "$dest" --wildcards '*/tailscale'
 ./orca/build-tailscaled "$version" "$dest/tailscaled"
 cp "$temp/LICENSE" "$dest/"
-touch "$dest/$version-ssh-only"
+touch "$dest/$version-ssh-owner-v1"
