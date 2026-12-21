@@ -517,7 +517,14 @@ export function NewSession({
           onChange={(e) => {
             const next = (e.target.value || null) as Start["agent"];
             setAgent(next);
-            if (next !== null) setCommand(next === "custom" ? "" : next);
+            if (next !== null)
+              setCommand(
+                next === "codex"
+                  ? "codex --yolo"
+                  : next === "custom"
+                    ? ""
+                    : next,
+              );
           }}
         >
           <option value="">None (raw tmux)</option>

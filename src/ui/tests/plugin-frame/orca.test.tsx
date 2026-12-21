@@ -109,7 +109,7 @@ describe("Orca workspace", () => {
       label: "Fix",
       directory: "/tmp/test project",
       agent: "codex",
-      command: "codex",
+      command: "codex --yolo",
       instruction: "",
     });
   });
@@ -276,6 +276,20 @@ describe("Orca workspace", () => {
     await screen.findByText(/Previous remote session changed/);
     expect(openTab).toHaveBeenCalledOnce();
     expect(localStorage.getItem("termix.remoteView")).toBeNull();
+  });
+  it("keeps the default YOLO flag editable and specific to Codex", () => {
+    render(<NewSession />);
+    const choose = (value: string) =>
+      fireEvent.change(screen.getByLabelText("Agent"), { target: { value } });
+    choose("codex");
+    const command = screen.getByLabelText("CLI command") as HTMLInputElement;
+    expect(command.value).toBe("codex --yolo");
+    fireEvent.change(command, { target: { value: "codex" } });
+    expect(command.value).toBe("codex");
+    choose("claude");
+    expect(command.value).toBe("claude");
+    choose("custom");
+    expect(command.value).toBe("");
   });
   it("defaults to raw tmux and resets to the directory Termix was launched from", async () => {
     post.mockClear();
