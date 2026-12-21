@@ -999,6 +999,9 @@ function handleEvent(connection: FrameConnection, name: string, data: unknown) {
       );
       return;
     }
+    case "clipboardShortcut":
+      connection.lastInteraction = Date.now();
+      return;
     case "pointer":
     case "focus":
       connection.lastInteraction = Date.now();

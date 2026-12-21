@@ -412,6 +412,22 @@ describe("clipboard on plain http", () => {
     });
   });
 
+  it("accepts consumed clipboard shortcuts without forwarding the key", async () => {
+    connectFrame(iframe, "docker", "view", "tab:docker", {});
+    send({ ch: FRAME_CHANNEL, t: "hello", role: "view", key: "tab:docker" });
+    expect(await call("clipboard.read")).toMatchObject({ ok: false });
+    send({
+      ch: FRAME_CHANNEL,
+      t: "event",
+      name: "clipboardShortcut",
+      data: null,
+    });
+    expect(await call("clipboard.write", ["selected"])).toMatchObject({
+      ok: true,
+    });
+    expect(await call("clipboard.read")).toMatchObject({ ok: true });
+  });
+
   it("says so when even the fallback copy fails", async () => {
     execCommand.mockReturnValue(false);
     connectFrame(iframe, "docker", "view", "tab:docker", {});

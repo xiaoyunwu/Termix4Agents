@@ -521,6 +521,23 @@ async function boot() {
     });
   });
 
+  // xterm consumes clipboard shortcuts before they bubble. Notify the
+  // shell before the clipboard request without forwarding the key itself.
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (!event.isTrusted || event.isComposing || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (
+        ((event.ctrlKey || event.metaKey) && (key === "c" || key === "v")) ||
+        (key === "insert" && (event.ctrlKey || event.shiftKey))
+      ) {
+        port.emit("clipboardShortcut");
+      }
+    },
+    true,
+  );
+
   // The shell's shortcuts still work while focus is in a view: keys the
   // plugin left alone go up to the shell.
   window.addEventListener("keydown", (event) => {

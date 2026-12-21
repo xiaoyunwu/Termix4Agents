@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { usePluginApi } from "@termix-ssh/plugin-sdk/frontend";
 import {
   clipboardShortcut,
+  installTerminalSelection,
   runClipboardAction,
+  writeTerminalOutput,
   type Action,
 } from "./clipboard";
 import {
@@ -37,10 +39,10 @@ export function View({
   const [menu, setMenu] = useState<{
     x: number;
     y: number;
-    selected: boolean;
+    selected: string;
   } | null>(null);
   const [clipboardError, setClipboardError] = useState("");
-  function clipboard(action: Action) {
+  function clipboard(action: Action, selection?: string) {
     const term = live.current;
     if (!term) return;
     setClipboardError("");
@@ -48,8 +50,16 @@ export function View({
       term,
       action,
       () => active.current && live.current === term,
-    ).catch(() => {
-      if (live.current === term) setClipboardError("Clipboard unavailable");
+      selection,
+    ).catch((error) => {
+      if (live.current === term)
+        setClipboardError(
+          error?.message === "Clipboard contains no text"
+            ? error.message
+            : action === "copy"
+              ? "Couldn’t copy selected text"
+              : "Couldn’t read clipboard text",
+        );
     });
   }
   const { host, scope, target } = session;
@@ -67,6 +77,7 @@ export function View({
     const node = mount.current!;
     const term = new Terminal({
       cursorBlink: true,
+      macOptionClickForcesSelection: true,
       fontSize: currentFont().size,
       fontFamily: fontFamily(currentFont().family),
       theme: { background: "#101215" },
@@ -89,6 +100,7 @@ export function View({
     term.loadAddon(fit);
     installLinks(term, node, () => active.current && live.current === term);
     term.open(node);
+    const removeSelection = installTerminalSelection(term, node);
     fit.fit();
     if (active.current) term.focus();
     let socket: WebSocket | undefined,
@@ -160,7 +172,7 @@ export function View({
         socket = new WebSocket(url.url, url.protocols);
         socket.onmessage = (e) => {
           retryingLocal.current = false;
-          term.write(e.data);
+          writeTerminalOutput(term, e.data);
         };
         socket.onclose = (e) => {
           if (disposed) return;
@@ -185,6 +197,7 @@ export function View({
       fontObserver.disconnect();
       send({ type: "detach" });
       socket?.close();
+      removeSelection();
       term.dispose();
       node.removeAttribute("title");
       live.current = null;
@@ -213,12 +226,13 @@ export function View({
       <div
         className="min-h-0 flex-1 bg-[#101215] p-2"
         ref={mount}
-        onContextMenu={(event) => {
+        onContextMenuCapture={(event) => {
           event.preventDefault();
+          event.stopPropagation();
           setMenu({
             x: event.clientX,
             y: event.clientY,
-            selected: !!live.current?.hasSelection(),
+            selected: live.current?.getSelection() ?? "",
           });
         }}
       />
@@ -250,7 +264,7 @@ export function View({
           >
             <DropdownMenuItem
               disabled={!menu.selected}
-              onSelect={() => clipboard("copy")}
+              onSelect={() => clipboard("copy", menu.selected)}
             >
               Copy
             </DropdownMenuItem>
