@@ -1,3 +1,4 @@
+import { Usage } from "../../../../orca/layout/src/frontend/Usage";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { Layout } from "../../../../orca/layout/src/frontend/Layout";
@@ -94,6 +95,11 @@ it("opens user settings, persists fonts by account and keeps sessions open", asy
   vi.stubGlobal("electronAPI", {
     agentsProfile: async () => profile,
     agentsFonts: async () => ["Ubuntu Mono", "DejaVu Sans Mono"],
+    agentsUsage: async () => ({
+      kind: "member",
+      percent: 48,
+      reset: 1900000000,
+    }),
   });
   const key = "termix.agents.font.47";
   close.mockClear();
@@ -102,6 +108,10 @@ it("opens user settings, persists fonts by account and keeps sessions open", asy
     fireEvent.click(await screen.findByRole("button", { name: "Sam Lee" }));
     expect(screen.getByRole("heading", { name: "User settings" })).toBeTruthy();
     await screen.findByRole("option", { name: "Ubuntu Mono" });
+    expect(screen.getByRole("heading", { name: "Usage" })).toBeTruthy();
+    expect(screen.getByText("OpenAI")).toBeTruthy();
+    expect(await screen.findByText("48% used this week")).toBeTruthy();
+    expect(screen.getByRole("progressbar").getAttribute("value")).toBe("48");
     fireEvent.change(screen.getByLabelText("Font family"), {
       target: { value: "Ubuntu Mono" },
     });
@@ -130,4 +140,21 @@ it("opens user settings, persists fonts by account and keeps sessions open", asy
     HTMLElement.prototype.scrollIntoView = scroll;
     vi.unstubAllGlobals();
   }
+});
+
+it("refreshes OpenAI usage and switches from membership to local API tokens", async () => {
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce({ kind: "member", percent: 0 })
+    .mockResolvedValueOnce({ kind: "api", tokens: 12345 })
+    .mockRejectedValueOnce(new Error());
+  render(<Usage read={read} />);
+  expect(await screen.findByText("0% used this week")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh OpenAI usage" }));
+  expect(
+    await screen.findByText((12345).toLocaleString() + " tokens"),
+  ).toBeTruthy();
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh OpenAI usage" }));
+  expect(await screen.findByText(/Usage unavailable/)).toBeTruthy();
 });

@@ -728,6 +728,23 @@ if (preview) {
       login: profile.login,
     };
   });
+  ipc.handle("agents-usage", async () => {
+    if (!network.profile()) return null;
+    const exec = require("node:util").promisify(
+      require("node:child_process").execFile,
+    );
+    try {
+      const script = fs.readFileSync(path.join(__dirname, "openai-usage.py"), "utf8");
+      const { stdout } = await exec("python3", ["-I", "-c", script], {
+        cwd: app.getPath("home"),
+        timeout: 15000,
+        maxBuffer: 4096,
+      });
+      return JSON.parse(stdout);
+    } catch {
+      return null;
+    }
+  });
   ipc.handle("agents-fonts", async () => {
     if (!network.profile()) return [];
     const exec = require("node:util").promisify(

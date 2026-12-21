@@ -97,3 +97,9 @@ New Mac sessions use /bin/bash for the private per-session history and recovery 
 ## Terminal links
 
 Click an HTTP or HTTPS address to open the system browser on Linux or macOS. Labeled OSC 8 links show their destination on hover. Dragging to select text still works. Run `node orca/tests/links.mjs` with Chrome installed to exercise real terminal pointer events without launching external URLs.
+
+### OpenAI usage
+
+Open **User settings → Usage → OpenAI**. The desktop reads the local Codex account on opening settings and on **Refresh**. Membership shows the percentage used in the seven-day Codex window and the local reset time when provided. A shorter window is never substituted. The check requires Python 3 and a signed-in Codex CLI with app-server support.
+
+For API-key sign-ins, the count covers recorded OpenAI threads in this Codex home with explicit unscoped session metadata. It excludes membership and older unattributed records. This is a local all-time count, which can include more than one API key. Missing or incompatible records can leave the count unavailable. No API key is needed in Termix.

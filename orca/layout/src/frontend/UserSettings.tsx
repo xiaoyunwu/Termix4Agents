@@ -1,3 +1,4 @@
+import { Usage, type UsageReport } from "./Usage";
 import { ArrowLeft, Minus, Plus, RotateCcw, Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -15,9 +16,12 @@ type Profile = { id: string; name: string; login: string };
 type Bridge = {
   agentsProfile(): Promise<Profile | null>;
   agentsFonts(): Promise<string[]>;
+  agentsUsage(): Promise<UsageReport | null>;
 };
 const desktop = () =>
   (window as unknown as { electronAPI?: Bridge }).electronAPI;
+
+const readUsage = async () => (await desktop()?.agentsUsage?.()) ?? null;
 
 export function useProfile() {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -119,6 +123,7 @@ export function UserSettings({
             ? " · " + profile.login
             : ""}
         </p>
+        <Usage read={readUsage} />
         <h2>Terminal</h2>
         <div className="agents-card">
           <div className="agents-row">

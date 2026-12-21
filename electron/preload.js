@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   chooseSessionDirectory: () => ipcRenderer.invoke("session-directory"),
   agentsProfile: () => ipcRenderer.invoke("agents-profile"),
   agentsFonts: () => ipcRenderer.invoke("agents-fonts"),
+  agentsUsage: () => ipcRenderer.invoke("agents-usage"),
   tailscaleStatus: () => ipcRenderer.invoke("tailscale-status"),
   tailscaleConnect: () => ipcRenderer.invoke("tailscale-connect"),
   backendPort,

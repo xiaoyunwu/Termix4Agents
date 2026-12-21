@@ -27,7 +27,7 @@
 }
 .agents-profile {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) auto;
+  grid-template-columns: 25.6px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   padding: 14px 16px;
@@ -39,11 +39,11 @@
 .agents-avatar {
   display: grid;
   place-items: center;
-  height: 32px;
+  aspect-ratio: 1;
   border-radius: 50%;
   background: var(--primary);
   color: var(--primary-foreground);
-  font-size: 12px;
+  font-size: 9.6px;
 }
 .agents-profile svg {
   color: var(--muted-foreground);
@@ -151,4 +151,21 @@
 }
 .agents-sample span {
   color: #7dd3b0;
+}
+.agents-usage-meter {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin: 12px 0;
+  border: none;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--muted);
+  accent-color: var(--primary);
+}
+.agents-usage-meter::-webkit-progress-bar {
+  background: var(--muted);
+}
+.agents-usage-meter::-webkit-progress-value {
+  background: var(--primary);
 }
