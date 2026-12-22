@@ -61,7 +61,7 @@ function createIpcGuard({
     },
     on(channel, handler) {
       const validate = validatorFor(channel, handler);
-      ipcMain.on(channel, (event, ...input) => {
+      const listener = (event, ...input) => {
         let checked;
         try {
           checked = check(channel, event, input, validate);
@@ -69,7 +69,9 @@ function createIpcGuard({
           return;
         }
         handler(event, ...checked);
-      });
+      };
+      ipcMain.on(channel, listener);
+      return () => ipcMain.removeListener(channel, listener);
     },
   };
 }

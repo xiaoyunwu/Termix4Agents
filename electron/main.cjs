@@ -728,6 +728,35 @@ if (preview) {
       login: profile.login,
     };
   });
+  const questionNotices = new Map();
+  ipc.on("orca-question", (event, id, title) => {
+    questionNotices.get(id)?.close();
+    questionNotices.delete(id);
+    if (!title || !Notification.isSupported() || questionNotices.size >= 32) return;
+    const notice = new Notification({
+      title: "Codex needs your input",
+      body: title,
+      actions: [{ type: "button", text: "Attend" }],
+    });
+    questionNotices.set(id, notice);
+    const clear = () => {
+      if (questionNotices.get(id) === notice) questionNotices.delete(id);
+    };
+    const attend = () => {
+      if (questionNotices.get(id) !== notice || !ipc.allowed(event)) return;
+      event.sender.send("orca-attend", id);
+      clear();
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+      notice.close();
+    };
+    notice.on("click", attend);
+    notice.on("action", attend);
+    notice.on("close", clear);
+    notice.on("failed", clear);
+    notice.show();
+  });
   ipc.handle("agents-usage", async () => {
     if (!network.profile()) return null;
     const exec = require("node:util").promisify(
@@ -1880,21 +1909,15 @@ function createWindow() {
   if (preview) {
     // The first compositor frame can still be the unthemed HTML document.
     const timeout = setTimeout(reveal, 15000);
-    const onThemeReady = (event) => {
-      if (
-        event.sender !== win.webContents ||
-        event.senderFrame !== win.webContents.mainFrame ||
-        !isOwnPageUrl(event.senderFrame.url)
-      )
-        return;
+    const removeThemeListener = ipc.on("preview-theme-ready", (event) => {
+      if (event.sender !== win.webContents) return;
       clearTimeout(timeout);
-      ipcMain.removeListener("preview-theme-ready", onThemeReady);
+      removeThemeListener();
       reveal();
-    };
-    ipcMain.on("preview-theme-ready", onThemeReady);
+    });
     win.once("closed", () => {
       clearTimeout(timeout);
-      ipcMain.removeListener("preview-theme-ready", onThemeReady);
+      removeThemeListener();
     });
   } else {
     win.once("ready-to-show", () => {

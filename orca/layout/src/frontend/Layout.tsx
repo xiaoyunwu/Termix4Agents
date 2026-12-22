@@ -1,3 +1,4 @@
+import { Reminders } from "./Reminders";
 import { ProfileButton, UserSettings, useProfile } from "./UserSettings";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -187,6 +188,19 @@ export function Layout() {
         </div>
         {settings && profile && <UserSettings profile={profile} back={back} />}
       </main>
+      <Reminders
+        tabs={sessions}
+        current={settings ? undefined : active?.id}
+        onAttend={(id) => {
+          setSettings(false);
+          stage.setActive(id);
+          requestAnimationFrame(() =>
+            window.dispatchEvent(
+              new CustomEvent("orca-attend", { detail: id }),
+            ),
+          );
+        }}
+      />
       <dialog
         ref={dialog}
         aria-label="New session"

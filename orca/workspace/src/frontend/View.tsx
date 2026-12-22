@@ -17,6 +17,7 @@ import {
 } from "@termix-ssh/plugin-sdk/ui";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import { watchQuestions } from "./questions";
 import { installLinks } from "./links";
 import "@xterm/xterm/css/xterm.css";
 import type { Session } from "../backend/sessions";
@@ -25,9 +26,11 @@ import type { Session } from "../backend/sessions";
 // The socket belongs to this plugin so it can run an exact PTY exec.
 export function View({
   session,
+  tabId,
   visible,
 }: {
   session: Session;
+  tabId?: string;
   visible: boolean;
 }) {
   const api = usePluginApi();
@@ -104,6 +107,7 @@ export function View({
     term.loadAddon(fit);
     installLinks(term, node, () => active.current && live.current === term);
     term.open(node);
+    const stopWatching = tabId ? watchQuestions(term, tabId) : undefined;
     const removeSelection = installTerminalSelection(term, node);
     function fitTerminal() {
       if (!node.clientWidth || !node.clientHeight) return false;
@@ -218,6 +222,7 @@ export function View({
           writeTerminalOutput(term, e.data);
         };
         socket.onclose = (e) => {
+          stopWatching?.();
           if (disposed) return;
           // Check the host before reconnecting. A failed local attach with no
           // terminal output must not keep spawning new clients.
@@ -244,12 +249,13 @@ export function View({
       fontObserver.disconnect();
       send({ type: "detach" });
       socket?.close();
+      stopWatching?.();
       removeSelection();
       term.dispose();
       node.removeAttribute("title");
       live.current = null;
     };
-  }, [host, scope, target, retry]);
+  }, [host, scope, target, retry, tabId]);
   return (
     <div className="flex h-full min-w-0 flex-col bg-[#101215] p-2">
       {(notice || clipboardError) && (

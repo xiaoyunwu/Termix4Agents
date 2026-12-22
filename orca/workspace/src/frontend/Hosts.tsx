@@ -691,7 +691,7 @@ export function Hosts({
 export function Workspace({ tab, isVisible }: TabProps) {
   const session = tab.data?.session as Session | undefined;
   return session ? (
-    <View session={session} visible={isVisible} />
+    <View tabId={tab.id} session={session} visible={isVisible} />
   ) : (
     <p>Select a session in the sidebar.</p>
   );
