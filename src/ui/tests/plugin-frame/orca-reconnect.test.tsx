@@ -12,6 +12,14 @@ vi.mock("@termix-ssh/plugin-sdk/ui", () => ({
 vi.mock("@xterm/xterm", () => ({
   Terminal: class {
     options = {};
+    cols = 80;
+    rows = 24;
+    resize(cols: number, rows: number) {
+      this.cols = cols;
+      this.rows = rows;
+    }
+    getSelectionPosition() {}
+    write() {}
     open() {}
     focus() {}
     loadAddon() {}
@@ -23,7 +31,9 @@ vi.mock("@xterm/xterm", () => ({
 }));
 vi.mock("@xterm/addon-fit", () => ({
   FitAddon: class {
-    fit() {}
+    proposeDimensions() {
+      return { cols: 199, rows: 68 };
+    }
   },
 }));
 
@@ -84,3 +94,68 @@ it.each(["same", "replaced", "closed", "denied"])(
       expect(screen.getByText(/Session changed/)).toBeTruthy();
   },
 );
+
+it("resends a size measured while connecting, on attach and on tab activation", async () => {
+  vi.useFakeTimers();
+  const send = vi.fn();
+  let socket!: {
+    readyState: number;
+    onopen?: () => void;
+    onmessage?: (e: { data: string }) => void;
+  };
+  vi.stubGlobal(
+    "WebSocket",
+    class {
+      readyState = 0;
+      send = send;
+      onopen?: () => void;
+      constructor() {
+        socket = this;
+      }
+      close() {}
+    },
+  );
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const session = {
+    host: 0,
+    name: "Job",
+    scope: "local",
+    target: "1/22/33/$1",
+  };
+  const view = render(<View session={session} visible />);
+  const mount = view.container.firstElementChild!.lastElementChild!;
+  Object.defineProperties(mount, {
+    clientWidth: { value: 1800 },
+    clientHeight: { value: 1200 },
+  });
+  const tick = async () =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(80);
+    });
+  await tick();
+  expect(send).not.toHaveBeenCalled();
+  socket.readyState = 1;
+  socket.onopen!();
+  await tick();
+  const resize = JSON.stringify({ type: "resize", cols: 199, rows: 68 });
+  expect(send).toHaveBeenCalledWith(resize);
+  send.mockClear();
+  socket.onmessage!({ data: "ready" });
+  await tick();
+  expect(send).toHaveBeenCalledWith(resize);
+  send.mockClear();
+  view.rerender(<View session={session} visible={false} />);
+  window.dispatchEvent(new Event("focus"));
+  await tick();
+  expect(send).not.toHaveBeenCalled();
+  view.rerender(<View session={session} visible />);
+  await tick();
+  expect(send).toHaveBeenCalledWith(resize);
+  view.unmount();
+});

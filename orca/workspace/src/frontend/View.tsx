@@ -64,13 +64,17 @@ export function View({
   }
   const { host, scope, target } = session;
   const active = useRef(visible);
+  const refreshSize = useRef<(() => void) | null>(null);
   useEffect(() => {
     active.current = visible;
     if (!visible) {
       setMenu(null);
       return;
     }
-    const frame = requestAnimationFrame(() => live.current?.focus());
+    const frame = requestAnimationFrame(() => {
+      live.current?.focus();
+      refreshSize.current?.();
+    });
     return () => cancelAnimationFrame(frame);
   }, [visible]);
   useEffect(() => {
@@ -101,7 +105,17 @@ export function View({
     installLinks(term, node, () => active.current && live.current === term);
     term.open(node);
     const removeSelection = installTerminalSelection(term, node);
-    fit.fit();
+    function fitTerminal() {
+      if (!node.clientWidth || !node.clientHeight) return false;
+      const dims = fit.proposeDimensions();
+      if (!dims || !Number.isFinite(dims.cols) || !Number.isFinite(dims.rows))
+        return false;
+      const cols = Math.min(500, dims.cols);
+      const rows = Math.max(2, Math.min(300, dims.rows));
+      if (cols !== term.cols || rows !== term.rows) term.resize(cols, rows);
+      return true;
+    }
+    fitTerminal();
     if (active.current) term.focus();
     let socket: WebSocket | undefined,
       disposed = false;
@@ -141,18 +155,40 @@ export function View({
         start = end;
       }
     });
-    term.onResize(({ cols, rows }) =>
-      send({ type: "resize", cols, rows: Math.max(2, rows) }),
-    );
-    const observer = new ResizeObserver(() => {
-      if (node.clientWidth && node.clientHeight) fit.fit();
-    });
+    // A resize while connecting cannot reach the PTY. Fit again when the
+    // tab is shown and resend even if xterm already has the right dimensions.
+    let frame = 0;
+    let lastSize = "";
+    function scheduleFit() {
+      if (disposed || frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (!active.current || !fitTerminal()) return;
+        if (socket?.readyState !== 1) return;
+        const { cols, rows } = term;
+        const size = cols + "x" + rows;
+        if (lastSize === size) return;
+        send({ type: "resize", cols, rows });
+        lastSize = size;
+      });
+    }
+    function syncSize() {
+      lastSize = "";
+      scheduleFit();
+    }
+    refreshSize.current = syncSize;
+    const observer = new ResizeObserver(scheduleFit);
     observer.observe(node);
+    // xterm measures its cells only after a hidden screen becomes visible.
+    const screen = term.element?.querySelector(".xterm-screen");
+    if (screen) observer.observe(screen);
+    window.addEventListener("focus", syncSize);
+    document.addEventListener("visibilitychange", syncSize);
     function updateFont() {
       const font = currentFont();
       term.options.fontFamily = fontFamily(font.family);
       term.options.fontSize = font.size;
-      if (node.clientWidth && node.clientHeight) fit.fit();
+      scheduleFit();
     }
     const fontObserver = new MutationObserver(updateFont);
     fontObserver.observe(document.documentElement, {
@@ -163,14 +199,21 @@ export function View({
     const query = new URLSearchParams({
       session: JSON.stringify({ host, scope, target }),
       cols: String(term.cols),
-      rows: String(Math.max(2, term.rows)),
+      rows: String(term.rows),
     });
     void pluginWsUrl("orca-workspace", "/attach?" + query, { origin: "local" })
       .then((url) => {
         if (disposed) return;
         if (!url) throw Error("Desktop unavailable");
         socket = new WebSocket(url.url, url.protocols);
+        socket.onopen = syncSize;
+        // A remote PTY can finish attaching after the WebSocket opens.
+        let firstOutput = true;
         socket.onmessage = (e) => {
+          if (firstOutput) {
+            firstOutput = false;
+            syncSize();
+          }
           retryingLocal.current = false;
           writeTerminalOutput(term, e.data);
         };
@@ -193,6 +236,10 @@ export function View({
     return () => {
       disposed = true;
       clearTimeout(timer);
+      refreshSize.current = null;
+      cancelAnimationFrame(frame);
+      window.removeEventListener("focus", syncSize);
+      document.removeEventListener("visibilitychange", syncSize);
       observer.disconnect();
       fontObserver.disconnect();
       send({ type: "detach" });
@@ -204,7 +251,7 @@ export function View({
     };
   }, [host, scope, target, retry]);
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full min-w-0 flex-col bg-[#101215] p-2">
       {(notice || clipboardError) && (
         <div className="flex items-center gap-3 px-3 py-2 text-sm">
           {clipboardError && <span role="status">{clipboardError}</span>}
@@ -224,7 +271,7 @@ export function View({
         </div>
       )}
       <div
-        className="min-h-0 flex-1 bg-[#101215] p-2"
+        className="min-h-0 min-w-0 flex-1"
         ref={mount}
         onContextMenuCapture={(event) => {
           event.preventDefault();
