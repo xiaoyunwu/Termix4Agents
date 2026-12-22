@@ -1,0 +1,20 @@
+#!/usr/bin/python3 -I
+"""Expose the local sub-session tools to just this Codex invocation."""
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+
+folder = Path(__file__).resolve().parent
+node = shutil.which("node")
+if not node or not shutil.which("tmux") or not shutil.which("codex"):
+    sys.exit("Termix MCP needs node, tmux and codex on PATH.")
+if not (folder / "node_modules/@modelcontextprotocol/sdk").is_dir():
+    sys.exit(f"Install dependencies with npm ci --prefix '{folder}'")
+config = (
+    "mcp_servers.termix={command=" + json.dumps(node)
+    + ",args=[" + json.dumps(str(folder / "server.mjs")) + "]"
+    + ',env_vars=["TMUX","TMUX_PANE","TMUX_TMPDIR"]}'
+)
+os.execvp("codex", ["codex", "-c", config, *sys.argv[1:]])

@@ -103,3 +103,7 @@ Click an HTTP or HTTPS address to open the system browser on Linux or macOS. Lab
 Open **User settings → Usage → OpenAI**. The desktop reads the local Codex account on opening settings and on **Refresh**. Membership shows the percentage used in the seven-day Codex window and the local reset time when provided. A shorter window is never substituted. The check requires Python 3 and a signed-in Codex CLI with app-server support.
 
 For API-key sign-ins, the count covers recorded OpenAI threads in this Codex home with explicit unscoped session metadata. It excludes membership and older unattributed records. This is a local all-time count, which can include more than one API key. Missing or incompatible records can leave the count unavailable. No API key is needed in Termix.
+
+### MCP sub-sessions
+
+The [local MCP server](mcp/README.md) lets a client create, list, read, control and close tmux sub-sessions under a specific parent. Start Codex with `./orca/mcp/codex-with-termix` from a local tmux shell after installing the server dependencies.
