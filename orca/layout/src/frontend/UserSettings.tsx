@@ -16,12 +16,15 @@ type Profile = { id: string; name: string; login: string };
 type Bridge = {
   agentsProfile(): Promise<Profile | null>;
   agentsFonts(): Promise<string[]>;
-  agentsUsage(): Promise<UsageReport | null>;
+  agentsUsage(provider: "openai" | "claude"): Promise<UsageReport | null>;
 };
 const desktop = () =>
   (window as unknown as { electronAPI?: Bridge }).electronAPI;
 
-const readUsage = async () => (await desktop()?.agentsUsage?.()) ?? null;
+const readUsage = async () =>
+  (await desktop()?.agentsUsage?.("openai")) ?? null;
+const readClaude = async () =>
+  (await desktop()?.agentsUsage?.("claude")) ?? null;
 
 export function useProfile() {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -123,7 +126,7 @@ export function UserSettings({
             ? " · " + profile.login
             : ""}
         </p>
-        <Usage read={readUsage} />
+        <Usage read={readUsage} readClaude={readClaude} />
         <h2>Terminal</h2>
         <div className="agents-card">
           <div className="agents-row">

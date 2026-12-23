@@ -732,7 +732,8 @@ if (preview) {
   ipc.on("orca-question", (event, id, title) => {
     questionNotices.get(id)?.close();
     questionNotices.delete(id);
-    if (!title || !Notification.isSupported() || questionNotices.size >= 32) return;
+    if (!title || !Notification.isSupported() || questionNotices.size >= 32)
+      return;
     const notice = new Notification({
       title: "Session needs your input",
       body: title,
@@ -757,13 +758,16 @@ if (preview) {
     notice.on("failed", clear);
     notice.show();
   });
-  ipc.handle("agents-usage", async () => {
+  ipc.handle("agents-usage", async (_event, provider) => {
+    if (provider !== "openai" && provider !== "claude") return null;
     if (!network.profile()) return null;
     const exec = require("node:util").promisify(
       require("node:child_process").execFile,
     );
     try {
-      const script = fs.readFileSync(path.join(__dirname, "openai-usage.py"), "utf8");
+      const file =
+        provider === "claude" ? "claude-usage.py" : "openai-usage.py";
+      const script = fs.readFileSync(path.join(__dirname, file), "utf8");
       const { stdout } = await exec("python3", ["-I", "-c", script], {
         cwd: app.getPath("home"),
         timeout: 15000,

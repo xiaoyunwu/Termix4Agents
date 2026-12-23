@@ -125,11 +125,14 @@ it("opens user settings, persists fonts by account and keeps sessions open", asy
   vi.stubGlobal("electronAPI", {
     agentsProfile: async () => profile,
     agentsFonts: async () => ["Ubuntu Mono", "DejaVu Sans Mono"],
-    agentsUsage: async () => ({
-      kind: "member",
-      percent: 48,
-      reset: 1900000000,
-    }),
+    agentsUsage: async (provider: string) =>
+      provider === "claude"
+        ? { kind: "signedOut" }
+        : {
+            kind: "member",
+            fiveHour: null,
+            weekly: { percent: 48, reset: 1900000000 },
+          },
   });
   const key = "termix.agents.font.47";
   close.mockClear();
@@ -140,7 +143,10 @@ it("opens user settings, persists fonts by account and keeps sessions open", asy
     await screen.findByRole("option", { name: "Ubuntu Mono" });
     expect(screen.getByRole("heading", { name: "Usage" })).toBeTruthy();
     expect(screen.getByText("OpenAI")).toBeTruthy();
-    expect(await screen.findByText("48% used this week")).toBeTruthy();
+    expect(await screen.findByText("48% used")).toBeTruthy();
+    expect(
+      await screen.findByText("Sign in to Claude Code to see usage."),
+    ).toBeTruthy();
     expect(screen.getByRole("progressbar").getAttribute("value")).toBe("48");
     fireEvent.change(screen.getByLabelText("Font family"), {
       target: { value: "Ubuntu Mono" },
@@ -175,11 +181,17 @@ it("opens user settings, persists fonts by account and keeps sessions open", asy
 it("refreshes OpenAI usage and switches from membership to local API tokens", async () => {
   const read = vi
     .fn()
-    .mockResolvedValueOnce({ kind: "member", percent: 0 })
+    .mockResolvedValueOnce({
+      kind: "member",
+      weekly: { percent: 0 },
+      fiveHour: null,
+    })
     .mockResolvedValueOnce({ kind: "api", tokens: 12345 })
     .mockRejectedValueOnce(new Error());
-  render(<Usage read={read} />);
-  expect(await screen.findByText("0% used this week")).toBeTruthy();
+  render(
+    <Usage read={read} readClaude={async () => ({ kind: "signedOut" })} />,
+  );
+  expect(await screen.findByText("0% used")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Refresh OpenAI usage" }));
   expect(
     await screen.findByText((12345).toLocaleString() + " tokens"),
@@ -187,4 +199,35 @@ it("refreshes OpenAI usage and switches from membership to local API tokens", as
   expect(screen.queryByRole("progressbar")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Refresh OpenAI usage" }));
   expect(await screen.findByText(/Usage unavailable/)).toBeTruthy();
+});
+
+it("groups Claude windows and refreshes only Claude", async () => {
+  const read = vi.fn().mockResolvedValue({
+    kind: "member",
+    fiveHour: null,
+    weekly: { percent: 33 },
+  });
+  const readClaude = vi
+    .fn()
+    .mockResolvedValueOnce({
+      kind: "member",
+      fiveHour: { percent: 0 },
+      weekly: { percent: 62, reset: 1900000000 },
+    })
+    .mockResolvedValueOnce({ kind: "outdated" });
+  render(<Usage read={read} readClaude={readClaude} />);
+  const card = screen.getByRole("group", { name: "Claude usage" });
+  expect(
+    card.contains(await screen.findByLabelText("Claude 5 hours usage")),
+  ).toBe(true);
+  expect(card.contains(screen.getByLabelText("Claude Weekly usage"))).toBe(
+    true,
+  );
+  expect(card.textContent).toContain("0% used");
+  expect(card.textContent).toContain("62% used");
+  expect(card.textContent).toContain("Resets");
+  fireEvent.click(screen.getByRole("button", { name: "Refresh Claude usage" }));
+  await screen.findByText(/Update Claude Code/);
+  expect(read).toHaveBeenCalledOnce();
+  expect(screen.getByText("33% used")).toBeTruthy();
 });

@@ -14,10 +14,12 @@ probe = runpy.run_path(Path(__file__).resolve().parents[2] / "electron/openai-us
 class Usage(unittest.TestCase):
     def test_weekly_window_in_either_slot(self):
         for key in ("primary", "secondary"):
-            limits = {"primary": {"windowDurationMins": 300, "usedPercent": 92},
+            other = "secondary" if key == "primary" else "primary"
+            limits = {other: {"windowDurationMins": 300, "usedPercent": 92},
                       key: {"windowDurationMins": 10080, "usedPercent": 0}}
-            self.assertEqual(probe["weekly"]({"rateLimits": limits}),
-                             {"kind": "member", "percent": 0, "reset": None})
+            self.assertEqual(probe["membership"]({"rateLimits": limits}),
+                             {"kind": "member", "weekly": {"percent": 0, "reset": None},
+                              "fiveHour": {"percent": 92, "reset": None}})
 
     def test_selects_codex_and_skips_expired_or_invalid_usage(self):
         for values in ({"usedPercent": 90, "resetsAt": 1}, {"usedPercent": 101},
@@ -25,7 +27,7 @@ class Usage(unittest.TestCase):
             result = {"rateLimits": {"primary": {"windowDurationMins": 10080, "usedPercent": 66}},
                       "rateLimitsByLimitId": {
                           "codex": {"secondary": {"windowDurationMins": 10080, **values}}}}
-            self.assertIsNone(probe["weekly"](result)["percent"])
+            self.assertIsNone(probe["membership"](result)["weekly"])
 
     def test_api_excludes_memberships_legacy_and_other_providers(self):
         with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, CODEX_HOME=root):

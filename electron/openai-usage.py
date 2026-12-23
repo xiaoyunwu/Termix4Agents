@@ -8,21 +8,23 @@ import subprocess
 import time
 
 
-def weekly(result):
+def membership(result):
     limits = (result.get("rateLimitsByLimitId") or {}).get("codex")
     if not limits:
         limits = result.get("rateLimits") or {}
+    report = dict(kind="member", fiveHour=None, weekly=None)
     for key in ("primary", "secondary"):
         window = limits.get(key) or {}
-        if window.get("windowDurationMins") != 7 * 24 * 60:
+        slot = {300: "fiveHour", 10080: "weekly"}.get(window.get("windowDurationMins"))
+        if not slot:
             continue
         used, reset = window.get("usedPercent"), window.get("resetsAt")
         if type(used) not in (int, float) or not 0 <= used <= 100:
             continue
         if reset is not None and (type(reset) is not int or reset <= time.time()):
             continue
-        return dict(kind="member", percent=used, reset=reset)
-    return dict(kind="member", percent=None)
+        report[slot] = dict(percent=used, reset=reset)
+    return report
 
 
 def api_usage():
@@ -72,7 +74,7 @@ def usage():
             if account["type"] == "apiKey":
                 return api_usage()
             if account["type"] == "chatgpt":
-                return weekly(call(3, "account/rateLimits/read"))
+                return membership(call(3, "account/rateLimits/read"))
         finally:
             proc.terminate()
             try:

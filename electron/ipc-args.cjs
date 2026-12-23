@@ -6,6 +6,9 @@ const { validators: v } = require("./ipc-guard.cjs");
 const UPDATE_MODES = new Set(["automatic", "prompt", "never"]);
 
 const IPC_ARGS = {
+  "agents-usage": (provider) => [
+    v.string(provider, { pattern: /^(openai|claude)$/, name: "provider" }),
+  ],
   "orca-question": (id, title) => [
     v.string(id, { pattern: /^[a-f0-9-]{36}$/ }),
     title === null ? null : v.string(title, { max: 160 }),

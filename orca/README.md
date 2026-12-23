@@ -98,9 +98,13 @@ New Mac sessions use /bin/bash for the private per-session history and recovery 
 
 Click an HTTP or HTTPS address to open the system browser on Linux or macOS. Labeled OSC 8 links show their destination on hover. Dragging to select text still works. Run `node orca/tests/links.mjs` with Chrome installed to exercise real terminal pointer events without launching external URLs.
 
-### OpenAI usage
+### Agent usage
 
-Open **User settings → Usage → OpenAI**. The desktop reads the local Codex account on opening settings and on **Refresh**. Membership shows the percentage used in the seven-day Codex window and the local reset time when provided. A shorter window is never substituted. The check requires Python 3 and a signed-in Codex CLI with app-server support.
+**User settings → Usage** groups the five-hour and weekly limits for each provider. Each card reads its local CLI when opened and has its own **Refresh** button. Reset times use the computer's time zone. Missing or expired windows show as unavailable. Both checks require Python 3.
+
+**Claude** uses Claude Code's experimental `get_usage` control request in safe mode (tested with 2.1.357). It sends no chat prompt and requests no transcript analysis. Sign in to a Claude plan in the CLI. API accounts do not provide subscription meters.
+
+**OpenAI** uses the signed-in Codex CLI with app-server support.
 
 For API-key sign-ins, the count covers recorded OpenAI threads in this Codex home with explicit unscoped session metadata. It excludes membership and older unattributed records. This is a local all-time count, which can include more than one API key. Missing or incompatible records can leave the count unavailable. No API key is needed in Termix.
 

@@ -169,3 +169,14 @@
 .agents-usage-meter::-webkit-progress-value {
   background: var(--primary);
 }
+.agents-card + .agents-card {
+  margin-top: 12px;
+}
+.agents-usage-window + .agents-usage-window {
+  border-top: 1px solid var(--border);
+  margin-top: 14px;
+  padding-top: 14px;
+}
+.agents-usage-window strong {
+  font-variant-numeric: tabular-nums;
+}

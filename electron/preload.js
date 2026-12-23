@@ -33,7 +33,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.on("orca-attend", listener);
     return () => ipcRenderer.removeListener("orca-attend", listener);
   },
-  agentsUsage: () => ipcRenderer.invoke("agents-usage"),
+  agentsUsage: (provider) => ipcRenderer.invoke("agents-usage", provider),
   tailscaleStatus: () => ipcRenderer.invoke("tailscale-status"),
   tailscaleConnect: () => ipcRenderer.invoke("tailscale-connect"),
   backendPort,

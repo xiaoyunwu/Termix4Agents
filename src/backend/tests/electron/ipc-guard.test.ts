@@ -38,6 +38,18 @@ describe("IPC guard", () => {
     expect(handlers.get("get-setting")!(fromApp, "theme")).toBe("theme");
   });
 
+  it("preserves the usage provider and rejects missing or unknown providers", () => {
+    const { guard, handlers, fromApp } = setup();
+    const read = vi.fn((_event: unknown, provider: string) => provider);
+    guard.handle("agents-usage", read);
+    const request = handlers.get("agents-usage")!;
+    expect(request(fromApp, "claude")).toBe("claude");
+    expect(request(fromApp, "openai")).toBe("openai");
+    expect(() => request(fromApp)).toThrow();
+    expect(() => request(fromApp, "unknown")).toThrow();
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
   it("refuses a frame inside the page", () => {
     const { guard, handlers, webContents } = setup();
     guard.handle("get-app-version", () => "1");

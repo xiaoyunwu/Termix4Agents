@@ -23,8 +23,9 @@ case "${1:-dev}" in
   test)
     node --test orca/tests/tailscale.cjs
     /usr/bin/python3 -I orca/tests/openai_usage.py
+    /usr/bin/python3 -I orca/tests/claude_usage.py
     /usr/bin/python3 -I orca/tests/recovery.py
-    npm test -- desktop-local-pty frontend-isolation frame-app rail-items transport-bridge orca.test orca-clipboard orca-tabs
+    npm test -- ipc-guard.test desktop-local-pty frontend-isolation frame-app rail-items transport-bridge orca.test orca-clipboard orca-tabs
     exec node --import tsx orca/tests/localhost.mts ;;
   *) echo "Usage: $0 [dev|build|test]" >&2; exit 2 ;;
 esac
