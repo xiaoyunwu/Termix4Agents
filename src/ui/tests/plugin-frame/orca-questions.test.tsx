@@ -212,3 +212,31 @@ it("recognizes differently worded Claude questions only at the live composer", (
     claudeStatus(["● Read a file", "⎿  Continue?", ...composer]).waiting,
   ).toBe(false);
 });
+
+it.each(["•", "_"])(
+  "recognizes inline questions and progress over tmux (%s)",
+  (bullet) => {
+    const progress =
+      bullet +
+      " Working (6m 16s " +
+      bullet +
+      " esc to interrupt) · 1 background terminal running";
+    const choices = [
+      "? May I publish the change?",
+      "  Only one service needs it.",
+      "",
+      "  " + bullet + " Push to dev",
+      "  " + bullet + " Keep local",
+    ];
+    expect(hasCodexProgress([progress])).toBe(true);
+    expect(hasCodexQuestion([progress, ...choices])).toBe(true);
+    expect(
+      hasCodexQuestion([...choices, progress, "› Ask Codex to do anything"]),
+    ).toBe(true);
+    expect(hasCodexQuestion([...choices, "› push to dev", progress])).toBe(
+      false,
+    );
+    expect(hasCodexQuestion([...choices, "_ push to dev"])).toBe(false);
+    expect(hasCodexQuestion(choices.slice(1))).toBe(false);
+  },
+);

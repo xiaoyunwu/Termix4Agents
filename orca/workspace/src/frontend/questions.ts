@@ -12,6 +12,26 @@ export function hasCodexQuestion(lines: string[]) {
     )
   )
     return true;
+  // Inline Codex questions have a leading question mark, prose and
+  // unnumbered options. A submitted reply or new turn ends the prompt.
+  const start = lines.findLastIndex((line) => /^\?\s+\S/.test(line));
+  if (start >= 0) {
+    const after = lines
+      .slice(start + 1)
+      .filter(
+        (line) =>
+          !/^[›_]\s*(?:Ask Codex to do anything)?\s*$/i.test(line) &&
+          !(/^[•_]/.test(line) && hasCodexProgress([line])),
+      );
+    const first = after.findIndex((line) => /^\s+[•_]\s+\S/.test(line));
+    if (
+      first >= 0 &&
+      after.filter((line) => /^\s+[•_]\s+\S/.test(line)).length >= 2 &&
+      !after.some((line) => /^[›?_•]|^\s*\$ /.test(line)) &&
+      after.slice(first).every((line) => !line.trim() || /^\s/.test(line))
+    )
+      return true;
+  }
   const footer = text
     .split("\n")
     .slice(-3)
@@ -33,7 +53,7 @@ export function hasCodexQuestion(lines: string[]) {
 // progress row so a question alone never counts as work.
 export function hasCodexProgress(lines: string[]) {
   return lines.some((line) =>
-    /\(\d+[hms][^()]*[•·]\s*esc to interrupt\)/i.test(line),
+    /\(\d+[hms][^()]*[•·_]\s*esc to interrupt\)/i.test(line),
   );
 }
 

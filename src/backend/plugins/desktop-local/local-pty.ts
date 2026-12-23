@@ -142,6 +142,8 @@ export function localTmuxCommand(target: string) {
   return {
     file: "tmux",
     args: [
+      // Tailscale runs this client with LC_ALL=C. Preserve terminal glyphs.
+      "-u",
       "-L",
       "default",
       "-N",

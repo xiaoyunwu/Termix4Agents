@@ -52,7 +52,7 @@ function remote(args: string[]) {
 }
 export const remoteList = remote(listArgs);
 export const remoteAttach = (target: string) =>
-  remote(guarded(target, "attach-session"));
+  remote(["-u", ...guarded(target, "attach-session")]);
 export function scopeOf(host: PluginSshHost) {
   return JSON.stringify([host.id, host.ip, host.port, host.username]);
 }
