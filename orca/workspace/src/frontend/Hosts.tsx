@@ -1,3 +1,4 @@
+import { NeedsInput, Activity } from "../../../SessionIndicators";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   useHosts,
@@ -41,6 +42,8 @@ function unwrap<T>({ data }: { data: Reply<T> }) {
 }
 
 type SessionActions = {
+  working?: (session: Session) => boolean;
+  needsInput?: (session: Session) => boolean;
   onSession?: (session: Session, title: string) => void;
   onDelete?: (session: Session) => void;
 };
@@ -51,6 +54,8 @@ function Host({
   username,
   onUsername,
   offline = false,
+  working,
+  needsInput,
   onSession,
   onDelete,
   onNew,
@@ -353,6 +358,7 @@ function Host({
             >
               <button
                 className="flex-1 truncate py-2 text-left font-mono text-sm"
+                aria-label={s.name}
                 disabled={busy}
                 onClick={() =>
                   run(async () => {
@@ -370,6 +376,8 @@ function Host({
                   })
                 }
               >
+                <Activity working={!!working?.(s)} />
+                {needsInput?.(s) && <NeedsInput />}
                 {s.name}
               </button>
               {local && (

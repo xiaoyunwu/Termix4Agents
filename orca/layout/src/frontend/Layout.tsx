@@ -1,3 +1,4 @@
+import { NeedsInput, Activity } from "../../../SessionIndicators";
 import { Reminders } from "./Reminders";
 import { ProfileButton, UserSettings, useProfile } from "./UserSettings";
 import { X } from "lucide-react";
@@ -35,10 +36,30 @@ function findSession(tabs: ShellTabState[], session: Session) {
   });
 }
 
+function useSessionFlag(channel: string, flag: string) {
+  const [ids, setIds] = useState(new Set<string>());
+  useEffect(() => {
+    function update(event: Event) {
+      const detail = (event as CustomEvent).detail;
+      setIds((old) => {
+        const next = new Set(old);
+        if (detail[flag]) next.add(detail.tabId);
+        else next.delete(detail.tabId);
+        return next;
+      });
+    }
+    window.addEventListener(channel, update);
+    return () => window.removeEventListener(channel, update);
+  }, [channel, flag]);
+  return ids;
+}
+
 export function Layout() {
   const shell = useShell();
   const tabs = useTabs();
   const profile = useProfile();
+  const waiting = useSessionFlag("orca-question", "waiting");
+  const working = useSessionFlag("orca-working", "working");
   const [settings, setSettings] = useState(false);
   function back() {
     setSettings(false);
@@ -126,9 +147,12 @@ export function Layout() {
                     ref={current ? selected : undefined}
                     aria-current={current ? "page" : undefined}
                     className="max-w-64 truncate pl-4 pr-2 py-2 text-left"
+                    aria-label={title}
                     title={title}
                     onClick={() => stage.setActive(tab.id)}
                   >
+                    <Activity working={working.has(tab.id)} />
+                    {waiting.has(tab.id) && <NeedsInput />}
                     {title}
                   </button>
                   <button
@@ -151,6 +175,14 @@ export function Layout() {
         <div className="min-h-0 flex-1 overflow-auto">
           {Hosts ? (
             <Hosts
+              working={(session: Session) => {
+                const tab = findSession(sessions, session);
+                return !!tab && working.has(tab.id);
+              }}
+              needsInput={(session: Session) => {
+                const tab = findSession(sessions, session);
+                return !!tab && waiting.has(tab.id);
+              }}
               hideHeading
               onNew={open}
               revision={revision}

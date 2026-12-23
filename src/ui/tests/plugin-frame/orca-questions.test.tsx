@@ -4,6 +4,7 @@ import type { Terminal } from "@xterm/xterm";
 import type { ShellTabState } from "@termix-ssh/plugin-sdk/frontend";
 import {
   hasCodexQuestion,
+  hasCodexProgress,
   watchQuestions,
 } from "../../../../orca/workspace/src/frontend/questions";
 import { Reminders } from "../../../../orca/layout/src/frontend/Reminders";
@@ -16,6 +17,12 @@ const question = [
   "tab to add notes | enter to submit answer",
   "←/→ to navigate questions | esc to interrupt",
 ];
+it("detects work independently of a pending choice", () => {
+  const both = ["• Working (1m 5s • esc to interrupt)", ...question];
+  expect(hasCodexProgress(question)).toBe(false);
+  expect(hasCodexProgress(both)).toBe(true);
+  expect(hasCodexQuestion(both)).toBe(true);
+});
 it("requires an active Codex menu with its footer", () => {
   expect(hasCodexQuestion(question)).toBe(true);
   expect(hasCodexQuestion([...question, "Working…"])).toBe(false);

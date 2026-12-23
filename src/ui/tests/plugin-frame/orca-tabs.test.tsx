@@ -70,6 +70,26 @@ it("focuses only an exact session and closes the selected tab independently", ()
     ).toBe(true);
     const click = (name: string) =>
       fireEvent.click(screen.getByRole("button", { name }));
+    const question = (waiting: boolean) =>
+      fireEvent(
+        window,
+        new CustomEvent("orca-question", { detail: { tabId: "a", waiting } }),
+      );
+    fireEvent(
+      window,
+      new CustomEvent("orca-working", {
+        detail: { tabId: "a", working: true },
+      }),
+    );
+    question(true);
+    expect(screen.getByLabelText("Working")).toBeTruthy();
+    click("Dismiss");
+    expect(screen.getByLabelText("Needs input").closest("button")?.title).toBe(
+      "Build",
+    );
+    question(false);
+    expect(screen.queryByLabelText("Needs input")).toBeNull();
+    expect(screen.getByLabelText("Working")).toBeTruthy();
     click("Local");
     expect(setActive).toHaveBeenLastCalledWith("a");
     click("Remote");

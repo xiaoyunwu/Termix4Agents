@@ -20,8 +20,24 @@ export function hasCodexQuestion(lines: string[]) {
   );
 }
 
+// The question footer can also say "esc to interrupt". Require the timed
+// progress row so a question alone never counts as work.
+export function hasCodexProgress(lines: string[]) {
+  return lines.some((line) =>
+    /\(\d+[hms][^()]*[•·]\s*esc to interrupt\)/i.test(line),
+  );
+}
+
 export function watchQuestions(term: Terminal, tabId: string) {
   let waiting = false;
+  let working = false;
+  function progress(next: boolean) {
+    if (working === next) return;
+    working = next;
+    window.dispatchEvent(
+      new CustomEvent("orca-working", { detail: { tabId, working } }),
+    );
+  }
   let timer: ReturnType<typeof setTimeout> | undefined;
   function publish(next: boolean) {
     if (next === waiting) return;
@@ -40,6 +56,7 @@ export function watchQuestions(term: Terminal, tabId: string) {
         lines.push(
           screen.getLine(screen.baseY + row)?.translateToString(true) ?? "",
         );
+      progress(hasCodexProgress(lines));
       publish(hasCodexQuestion(lines));
     }, 350);
   });
@@ -53,6 +70,7 @@ export function watchQuestions(term: Terminal, tabId: string) {
     clearTimeout(timer);
     subscription.dispose();
     window.removeEventListener("orca-attend", attend);
+    progress(false);
     publish(false);
   };
 }
