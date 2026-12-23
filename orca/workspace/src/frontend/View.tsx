@@ -1,6 +1,6 @@
 import { currentFont, fontFamily } from "../../../terminal-font";
 import { useEffect, useRef, useState } from "react";
-import { usePluginApi } from "@termix-ssh/plugin-sdk/frontend";
+import { invokeAction, usePluginApi } from "@termix-ssh/plugin-sdk/frontend";
 import {
   clipboardShortcut,
   installTerminalSelection,
@@ -75,6 +75,8 @@ export function View({
       return;
     }
     const frame = requestAnimationFrame(() => {
+      if (tabId)
+        window.dispatchEvent(new CustomEvent("orca-attend", { detail: tabId }));
       live.current?.focus();
       refreshSize.current?.();
     });
@@ -107,7 +109,18 @@ export function View({
     term.loadAddon(fit);
     installLinks(term, node, () => active.current && live.current === term);
     term.open(node);
-    const stopWatching = tabId ? watchQuestions(term, tabId) : undefined;
+    const stopWatching = tabId
+      ? watchQuestions(term, tabId, (flag, value) => {
+          // A sandboxed terminal and the shell layout have separate windows.
+          if (window.parent !== window)
+            void invokeAction(
+              "orca-layout.sessionFlag",
+              tabId,
+              flag,
+              value,
+            ).catch(() => {});
+        })
+      : undefined;
     const removeSelection = installTerminalSelection(term, node);
     function fitTerminal() {
       if (!node.clientWidth || !node.clientHeight) return false;

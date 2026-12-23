@@ -32,7 +32,7 @@ function Reminder({
       role="status"
       className="rounded-xl border bg-background p-4 text-sm shadow-xl"
     >
-      <strong>Codex needs your input</strong>
+      <strong>Session needs your input</strong>
       <p className="my-2 truncate" title={title}>
         {title}
       </p>

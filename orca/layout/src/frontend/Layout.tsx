@@ -175,14 +175,21 @@ export function Layout() {
         <div className="min-h-0 flex-1 overflow-auto">
           {Hosts ? (
             <Hosts
-              working={(session: Session) => {
-                const tab = findSession(sessions, session);
-                return !!tab && working.has(tab.id);
-              }}
-              needsInput={(session: Session) => {
-                const tab = findSession(sessions, session);
-                return !!tab && waiting.has(tab.id);
-              }}
+              indicators={sessions.flatMap((tab) => {
+                const session = sessionOf(tab);
+                if (!session || (!working.has(tab.id) && !waiting.has(tab.id)))
+                  return [];
+                const { host, scope, target } = session;
+                return [
+                  {
+                    host,
+                    scope,
+                    target,
+                    working: working.has(tab.id),
+                    needsInput: waiting.has(tab.id),
+                  },
+                ];
+              })}
               hideHeading
               onNew={open}
               revision={revision}

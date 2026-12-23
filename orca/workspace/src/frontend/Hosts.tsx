@@ -42,8 +42,12 @@ function unwrap<T>({ data }: { data: Reply<T> }) {
 }
 
 type SessionActions = {
-  working?: (session: Session) => boolean;
-  needsInput?: (session: Session) => boolean;
+  indicators?: Array<
+    Pick<Session, "host" | "scope" | "target"> & {
+      working: boolean;
+      needsInput: boolean;
+    }
+  >;
   onSession?: (session: Session, title: string) => void;
   onDelete?: (session: Session) => void;
 };
@@ -54,8 +58,7 @@ function Host({
   username,
   onUsername,
   offline = false,
-  working,
-  needsInput,
+  indicators,
   onSession,
   onDelete,
   onNew,
@@ -351,62 +354,72 @@ function Host({
               Verify access with Tailscale
             </button>
           )}
-          {sessions.map((s) => (
-            <div
-              key={s.target}
-              className="termix-session-row flex items-center gap-2 hover:bg-muted rounded-md px-2"
-            >
-              <button
-                className="flex-1 truncate py-2 text-left font-mono text-sm"
-                aria-label={s.name}
-                disabled={busy}
-                onClick={() =>
-                  run(async () => {
-                    const rows = await refresh();
-                    if (!rows) return;
-                    const current = rows.find(
-                      (r) => r.target === s.target && r.scope === s.scope,
-                    );
-                    if (current) show(current);
-                    else
-                      report(
-                        (old) =>
-                          old || "Session changed or ended. List refreshed.",
-                      );
-                  })
-                }
+          {sessions.map((s) => {
+            const status = indicators?.find(
+              (row) =>
+                row.host === s.host &&
+                row.scope === s.scope &&
+                row.target === s.target,
+            );
+            return (
+              <div
+                key={s.target}
+                className="termix-session-row flex items-center gap-2 hover:bg-muted rounded-md px-2"
               >
-                <Activity working={!!working?.(s)} />
-                {needsInput?.(s) && <NeedsInput />}
-                {s.name}
-              </button>
-              {local && (
                 <button
+                  className="flex-1 truncate py-2 text-left font-mono text-sm"
+                  aria-label={s.name}
                   disabled={busy}
-                  className="termix-row-action"
-                  aria-label={"Delete " + s.name}
                   onClick={() =>
                     run(async () => {
-                      if (
-                        await confirm({
-                          title: "Delete " + s.name + "?",
-                          description:
-                            "All running work in this local session will stop.",
-                          confirmLabel: "Delete",
-                        })
-                      ) {
-                        unwrap(await api.post<Reply<void>>("/local/delete", s));
-                        onDelete?.(s);
-                        await refresh();
-                      }
+                      const rows = await refresh();
+                      if (!rows) return;
+                      const current = rows.find(
+                        (r) => r.target === s.target && r.scope === s.scope,
+                      );
+                      if (current) show(current);
+                      else
+                        report(
+                          (old) =>
+                            old || "Session changed or ended. List refreshed.",
+                        );
                     })
                   }
                 >
-                  <Trash2 size={14} />
+                  <Activity working={status?.working === true} />
+                  {status?.needsInput === true && <NeedsInput />}
+                  {s.name}
                 </button>
-              )}
-            </div>
-          ))}
+                {local && (
+                  <button
+                    disabled={busy}
+                    className="termix-row-action"
+                    aria-label={"Delete " + s.name}
+                    onClick={() =>
+                      run(async () => {
+                        if (
+                          await confirm({
+                            title: "Delete " + s.name + "?",
+                            description:
+                              "All running work in this local session will stop.",
+                            confirmLabel: "Delete",
+                          })
+                        ) {
+                          unwrap(
+                            await api.post<Reply<void>>("/local/delete", s),
+                          );
+                          onDelete?.(s);
+                          await refresh();
+                        }
+                      })
+                    }
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </li>

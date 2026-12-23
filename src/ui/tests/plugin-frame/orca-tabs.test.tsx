@@ -18,11 +18,14 @@ const list = [
     data: { session: remote, hostTitle: "Laptop" },
   },
 ];
+const receivedIndicators = vi.fn();
 type Props = {
+  indicators: unknown;
   onSession: (s: typeof local, name: string) => void;
   onDelete: (s: typeof local) => void;
 };
-function Sidebar({ onSession, onDelete }: Props) {
+function Sidebar({ onSession, onDelete, indicators }: Props) {
+  receivedIndicators(structuredClone(indicators));
   return (
     <>
       <button onClick={() => onSession(local, "This computer")}>Local</button>
@@ -82,12 +85,19 @@ it("focuses only an exact session and closes the selected tab independently", ()
       }),
     );
     question(true);
+    const { host, scope, target } = local;
+    expect(receivedIndicators).toHaveBeenLastCalledWith([
+      { host, scope, target, working: true, needsInput: true },
+    ]);
     expect(screen.getByLabelText("Working")).toBeTruthy();
     click("Dismiss");
     expect(screen.getByLabelText("Needs input").closest("button")?.title).toBe(
       "Build",
     );
     question(false);
+    expect(receivedIndicators).toHaveBeenLastCalledWith([
+      { host, scope, target, working: true, needsInput: false },
+    ]);
     expect(screen.queryByLabelText("Needs input")).toBeNull();
     expect(screen.getByLabelText("Working")).toBeTruthy();
     click("Local");

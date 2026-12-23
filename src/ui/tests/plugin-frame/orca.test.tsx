@@ -73,12 +73,19 @@ describe("Orca workspace", () => {
     }));
     post.mockResolvedValue({ data: { result: local } });
     const open = vi.fn();
-    render(<Hosts onNew={open} needsInput={(s) => s.host === 7} />);
+    render(
+      <Hosts
+        onNew={open}
+        indicators={[{ ...remote, working: true, needsInput: true }]}
+      />,
+    );
     expect(await screen.findByText("Fix")).toBeTruthy();
     expect(screen.queryByText("Excluded")).toBeNull();
     fireEvent.click(screen.getByText("Linux"));
     const section = (await screen.findByText("Other")).closest("li")!;
     expect(section.contains(screen.getByLabelText("Needs input"))).toBe(true);
+    expect(section.contains(screen.getByLabelText("Working"))).toBe(true);
+    expect(screen.getByLabelText("No visible progress")).toBeTruthy();
     expect(
       within(section).queryByLabelText(/New session|Delete|Restore/),
     ).toBeNull();

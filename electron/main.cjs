@@ -734,7 +734,7 @@ if (preview) {
     questionNotices.delete(id);
     if (!title || !Notification.isSupported() || questionNotices.size >= 32) return;
     const notice = new Notification({
-      title: "Codex needs your input",
+      title: "Session needs your input",
       body: title,
       actions: [{ type: "button", text: "Attend" }],
     });

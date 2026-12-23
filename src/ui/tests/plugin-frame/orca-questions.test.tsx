@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { Terminal } from "@xterm/xterm";
 import type { ShellTabState } from "@termix-ssh/plugin-sdk/frontend";
 import {
+  claudeStatus,
   hasCodexQuestion,
   hasCodexProgress,
   watchQuestions,
@@ -123,3 +124,91 @@ it.each(["popup", "desktop", "answered", "dismiss", "detach"])(
     if (mode !== "detach") act(stop);
   },
 );
+
+it("distinguishes Claude Code progress, completed turns and approval prompts", () => {
+  const approval = [
+    "Do you want to proceed?",
+    "❯ 1. Yes",
+    "  2. No",
+    "Esc to cancel · Tab to amend",
+  ];
+  expect(claudeStatus(approval)).toEqual({ working: false, waiting: true });
+  for (const frame of "·✢✳✶✻✽*") {
+    expect(
+      claudeStatus([frame + " Thinking… (32s · ↓ 250 tokens)", ...approval]),
+    ).toEqual({ working: true, waiting: true });
+  }
+  expect(
+    claudeStatus(["✻ Worked for 51s · 7:03 PM", "❯ ", "? for shortcuts"]),
+  ).toEqual({ working: false, waiting: false });
+  expect(claudeStatus(["❯", "  esc to interrupt"])).toEqual({
+    working: true,
+    waiting: false,
+  });
+});
+it("clears a Claude Code choice when its menu closes", () => {
+  const menu = [
+    "Which directory?",
+    "❯ 1. Root",
+    "  2. Home",
+    "Enter to select · ↑/↓ to navigate · Esc to cancel",
+  ];
+  expect(claudeStatus(menu)).toEqual({ working: false, waiting: true });
+  expect(claudeStatus([...menu, "❯ "]).waiting).toBe(false);
+  expect(claudeStatus(question)).toEqual({ working: false, waiting: false });
+});
+
+it("flags a queued Codex question before its menu opens", () => {
+  const queue = [
+    "• Queued follow-up inputs",
+    "  ? 1 question",
+    "    shift+← to answer",
+  ];
+  const live = [
+    "• Working (13s • esc to interrupt)",
+    ...queue,
+    "",
+    "› ",
+    "",
+    "  context left",
+  ];
+  expect(hasCodexQuestion(live)).toBe(true);
+  expect(hasCodexProgress(live)).toBe(true);
+  expect(hasCodexQuestion([queue[0], "  ? 2 questions", queue[2]])).toBe(true);
+  expect(hasCodexQuestion(queue.slice(0, 2))).toBe(false);
+  expect(
+    hasCodexQuestion([
+      "• Queued follow-up inputs",
+      "  edit last queued message",
+    ]),
+  ).toBe(false);
+  expect(hasCodexQuestion(queue.map((line) => "  " + line))).toBe(false);
+  expect(hasCodexQuestion([...queue, ...Array(24).fill("later output")])).toBe(
+    false,
+  );
+});
+
+it("recognizes differently worded Claude questions only at the live composer", () => {
+  const composer = ["──────────", "❯ ", "──────────", "  ⏵⏵ auto mode on"];
+  const reply = [
+    "● Here is the plan.",
+    "  Do you approve P1–P7, with P4 as written and P7 limited to completed",
+    "  build workflows, so I can change the production code?",
+    "",
+    "✻ Brewed for 4m 44s · done 5:40 AM",
+  ];
+  expect(claudeStatus([...reply, ...composer]).waiting).toBe(true);
+  expect(
+    claudeStatus(["● Which environment should I use?", ...composer]).waiting,
+  ).toBe(true);
+  expect(
+    claudeStatus([...reply, "❯ I approve", "● Approved.", ...composer]).waiting,
+  ).toBe(false);
+  expect(claudeStatus(["● Why?", "  Here is why.", ...composer]).waiting).toBe(
+    false,
+  );
+  expect(claudeStatus(["❯ What happened?", ...composer]).waiting).toBe(false);
+  expect(
+    claudeStatus(["● Read a file", "⎿  Continue?", ...composer]).waiting,
+  ).toBe(false);
+});
