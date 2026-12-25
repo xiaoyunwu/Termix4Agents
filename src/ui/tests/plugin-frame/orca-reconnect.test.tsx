@@ -22,6 +22,7 @@ vi.mock("@xterm/xterm", () => ({
     write() {}
     open() {}
     focus() {}
+    refresh() {}
     loadAddon() {}
     onData() {}
     onResize() {}
@@ -155,6 +156,15 @@ it("resends a size measured while connecting, on attach and on tab activation", 
   await tick();
   expect(send).not.toHaveBeenCalled();
   view.rerender(<View session={session} visible />);
+  await tick();
+  expect(send).toHaveBeenCalledWith(resize);
+  send.mockClear();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(400);
+  });
+  expect(send).toHaveBeenCalledWith(resize);
+  send.mockClear();
+  mount.dispatchEvent(new Event("pointerdown"));
   await tick();
   expect(send).toHaveBeenCalledWith(resize);
   view.unmount();

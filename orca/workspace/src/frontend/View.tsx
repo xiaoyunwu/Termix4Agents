@@ -193,7 +193,21 @@ export function View({
       lastSize = "";
       scheduleFit();
     }
-    refreshSize.current = syncSize;
+    // A restored iframe can become active before xterm has cell metrics.
+    // Give layout one delayed retry, even if its outer bounds never change.
+    let retryFit: ReturnType<typeof setTimeout> | undefined;
+    function refreshTerminal() {
+      syncSize();
+      clearTimeout(retryFit);
+      retryFit = setTimeout(() => {
+        if (disposed || !active.current) return;
+        syncSize();
+        term.refresh(0, term.rows - 1);
+      }, 350);
+    }
+    refreshSize.current = refreshTerminal;
+    node.addEventListener("pointerdown", syncSize);
+    node.addEventListener("focusin", syncSize);
     const observer = new ResizeObserver(scheduleFit);
     observer.observe(node);
     // xterm measures its cells only after a hidden screen becomes visible.
@@ -223,13 +237,13 @@ export function View({
         if (disposed) return;
         if (!url) throw Error("Desktop unavailable");
         socket = new WebSocket(url.url, url.protocols);
-        socket.onopen = syncSize;
+        socket.onopen = refreshTerminal;
         // A remote PTY can finish attaching after the WebSocket opens.
         let firstOutput = true;
         socket.onmessage = (e) => {
           if (firstOutput) {
             firstOutput = false;
-            syncSize();
+            refreshTerminal();
           }
           retryingLocal.current = false;
           writeTerminalOutput(term, e.data);
@@ -255,6 +269,9 @@ export function View({
       disposed = true;
       clearTimeout(timer);
       refreshSize.current = null;
+      clearTimeout(retryFit);
+      node.removeEventListener("pointerdown", syncSize);
+      node.removeEventListener("focusin", syncSize);
       cancelAnimationFrame(frame);
       window.removeEventListener("focus", syncSize);
       document.removeEventListener("visibilitychange", syncSize);
